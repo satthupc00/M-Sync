@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M-Sync Layout</title>
+<style>
+:root{
+  --chrome:#1F2126;--panel:#26292F;--line:#363A42;--hover:#2F333A;--stage:#2B2D31;
+  --text:#E8E9EC;--muted:#8D929C;--red:#E5383B;--warn:#F2B84B;--selected-bg:#3A2426;
+  --green:#3DDC8A;
+  --ease-out:cubic-bezier(.22,1,.36,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --t-fast:.12s;--t-med:.22s;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#15161A;color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button,input,.item{transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease,color var(--t-fast) ease,
+  box-shadow var(--t-med) var(--ease-out),transform var(--t-med) var(--ease-out),opacity var(--t-fast) ease}
+button:not(:disabled):active{transform:scale(.95);transition-duration:.06s}
+:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+
+/* ===== preview page chrome ===== */
+.pv-bar{position:sticky;top:0;z-index:50;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px;background:#15161Aee;
+  backdrop-filter:blur(8px);border-bottom:1px solid #26292F}
+.pv-bar b{margin-right:8px;font-size:14px}
+.pv-tab{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.pv-tab:hover{border-color:var(--red);transform:translateY(-1px)}
+.pv-tab.on{background:var(--selected-bg);border-color:var(--red)}
+.pv-note{color:var(--muted);font-size:12px;margin-left:auto}
+.stage-wrap{padding:24px 16px 60px;display:flex;justify-content:center}
+.view{display:none}.view.on{display:block;animation:rise .45s var(--ease-out)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.cap{color:var(--muted);font-size:12px;text-align:center;margin:10px 0 0}
+
+/* ===== shared bits ===== */
+.ibtn{width:34px;height:34px;border-radius:6px;border:1px solid transparent;background:none;display:grid;place-items:center;color:var(--text)}
+.ibtn:hover{border-color:var(--red);transform:translateY(-1px)}
+.ibtn svg{width:17px;height:17px}
+.ibtn.upd.latest{color:#2EB872}
+.syncdot{width:34px;height:34px;border:0;background:none;border-radius:50%;display:grid;place-items:center}
+.syncdot i{width:12px;height:12px;border-radius:50%;background:#A6A9B0;box-shadow:0 0 0 4px rgba(166,169,176,.2);transition:background-color .3s,box-shadow .3s}
+.syncdot.synced i{background:var(--green);box-shadow:0 0 0 4px rgba(61,220,138,.18)}
+.syncdot.pending i{background:#F5A623;animation:syncPulse 1s ease-in-out infinite}
+@keyframes syncPulse{50%{transform:scale(.7);opacity:.6}}
+.latest-badge{font-size:10.5px;font-weight:800;color:#2EB872;background:#2eb87224;padding:1px 7px;border-radius:20px;line-height:16px;animation:pop .32s var(--ease-spring)}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 12px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--red);transform:translateY(-1px)}
+.btn svg{width:15px;height:15px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600;position:relative;overflow:hidden}
+.btn.primary:hover{background:#F04447;box-shadow:0 6px 16px rgba(229,56,59,.35)}
+.btn.primary::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-120%)}
+.btn.primary:hover::after{transform:translateX(120%);transition:transform .6s ease}
+.credit{color:#6B707A;font-size:11px;white-space:nowrap}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+
+.item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;background:var(--panel);border:1px solid transparent}
+.item:hover{transform:translateX(3px);box-shadow:inset 3px 0 0 var(--red)}
+.item .ft{width:34px;height:34px;border-radius:6px;display:grid;place-items:center;font-size:9.5px;font-weight:800;flex:0 0 auto;letter-spacing:.02em}
+.ft.img{background:#22C3A633;color:#4DE0C2}.ft.vid{background:#7B5CFF33;color:#A893FF}.ft.zip{background:#F2B84B2e;color:var(--warn)}
+.ft.psd{background:#3D9BFF33;color:#7CBBFF}.ft.doc{background:#8D929C33;color:#C4C7CD}
+.item .meta{flex:1;min-width:0}
+.item .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.item .sub{font-size:11.5px;color:var(--muted)}
+.item.leaving{animation:leave .38s var(--ease-out) forwards}
+@keyframes leave{to{opacity:0;transform:translateX(40px)}}
+.prog{height:3px;border-radius:3px;background:#474C55;margin-top:5px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--red);width:var(--p,0%)}
+.take{background:var(--red);border:0;color:#fff;border-radius:6px;padding:6px 11px;font-weight:600;white-space:nowrap}
+.take:hover{background:#F04447;box-shadow:0 4px 12px rgba(229,56,59,.35)}
+.x{width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:none;color:var(--muted);display:grid;place-items:center}
+.x:hover{border-color:var(--red);color:#fff}
+.x svg{width:14px;height:14px}
+.empty{padding:26px 10px;text-align:center;color:var(--muted)}
+.empty h4{margin:0 0 4px;color:var(--text);font-size:15px}
+
+.toast{position:absolute;left:50%;bottom:44px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#30333A;
+  border-left:3px solid var(--red);padding:9px 14px;border-radius:6px;box-shadow:0 10px 24px rgba(0,0,0,.4);transition:all .25s var(--ease-out);white-space:nowrap;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ===== PC window ===== */
+.win{width:1120px;max-width:calc(100vw - 32px);height:690px;background:var(--chrome);border:1px solid #000;border-radius:8px;overflow:hidden;
+  display:flex;flex-direction:column;position:relative;box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.top{display:flex;align-items:center;gap:16px;padding:10px 150px 10px 14px;border-bottom:1px solid var(--line);min-height:58px;position:relative}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{width:34px;height:34px}
+.brand-name{font-size:17px;font-weight:700;line-height:34px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.brand-name .m{color:var(--red)}.brand-name .a{color:#fff}
+.conn{display:flex;align-items:center;gap:8px;margin-left:8px;padding:5px 11px;background:var(--panel);border-radius:20px;font-size:12px}
+.conn i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.tools{display:flex;gap:4px;margin-left:auto;align-items:center}
+.winbtns{position:absolute;right:0;top:0;height:58px;display:flex}
+.winbtns span{width:46px;display:grid;place-items:center;color:#fff;opacity:.85}
+.winbtns span:hover{background:var(--hover)}.winbtns span:last-child:hover{background:#C42B1C}
+.winbtns svg{width:10px;height:10px}
+.body{flex:1;display:flex;min-height:0}
+.side{width:250px;background:var(--panel);border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.card{background:var(--chrome);border:1px solid var(--line);border-radius:8px;padding:12px}
+.card h5{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.dev{display:flex;gap:10px;align-items:center}
+.dev svg{width:30px;height:30px;color:var(--text)}
+.dev b{display:block}
+.meter{height:6px;background:#474C55;border-radius:6px;overflow:hidden;margin:8px 0 4px}
+.meter i{display:block;height:100%;background:var(--red);border-radius:6px;transition:width .4s var(--ease-out)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.path{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw{width:32px;height:18px;border-radius:18px;background:var(--red);position:relative;flex:0 0 auto}
+.sw::after{content:'';position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.main{flex:1;background:var(--stage);display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px;min-width:0}
+.col{display:flex;flex-direction:column;min-height:0;background:var(--chrome);border:1px solid var(--line);border-radius:8px;overflow:hidden;
+  animation:rise .45s var(--ease-out) both}
+.col:nth-child(2){animation-delay:.06s}
+.col-h{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
+.col-h h3{margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
+.col-h h3 svg{width:16px;height:16px;color:var(--red)}
+.cnt{background:var(--panel);border-radius:10px;padding:0 7px;font-size:11px;color:var(--muted)}
+.col-h .sp{margin-left:auto;display:flex;gap:6px}
+.list{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+.drop{margin:10px 10px 0;border:2px dashed #474C55;border-radius:8px;padding:18px 10px;text-align:center;color:var(--muted)}
+.drop b{color:var(--text);display:block;font-size:14px;margin-bottom:2px}
+.drop.over{border-color:var(--red);background:rgba(229,56,59,.08);color:var(--text)}
+kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font:11px "Segoe UI";color:var(--text)}
+.foot{display:flex;align-items:center;gap:14px;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.foot .credit{margin-left:auto}
+
+/* ===== Phone ===== */
+.phones{display:flex;gap:34px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.phone{background:#000;border-radius:30px;padding:9px;box-shadow:0 30px 70px rgba(0,0,0,.55);flex:0 0 auto}
+.scr{background:var(--chrome);border-radius:22px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.outer .scr{width:390px;height:860px}
+.inner .scr{width:820px;height:740px}
+.sbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:12px;font-weight:600}
+.trow{display:flex;justify-content:flex-end;align-items:center;gap:2px;padding:2px 10px 4px}
+.trow .ibtn,.trow .syncdot{width:40px;height:40px}
+.trow .lt{margin-right:-4px}
+.pc-card{margin:4px 14px 10px;padding:12px 14px;background:var(--panel);border-radius:14px;display:flex;align-items:center;gap:12px}
+.pc-card svg{width:30px;height:30px}
+.pc-card b{display:block;font-size:14.5px}
+.pc-card .sub{font-size:12px;color:var(--muted)}
+.pc-card .pill{margin-left:auto;font-size:11px;color:var(--green);background:#3DDC8A1c;padding:3px 9px;border-radius:20px;font-weight:700}
+.seg{margin:0 14px;display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:12px;padding:4px;position:relative}
+.seg button{border:0;background:none;height:44px;border-radius:9px;font-weight:600;color:var(--muted);position:relative;z-index:1}
+.seg button.on{color:#fff}
+.seg .ind{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:var(--selected-bg);border:1px solid var(--red);border-radius:9px;
+  transition:transform var(--t-med) var(--ease-out)}
+.seg.right .ind{transform:translateX(100%)}
+.plist{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.plist .item{padding:11px 12px;border-radius:12px;min-height:60px}
+.plist .item .ft{width:40px;height:40px;border-radius:10px}
+.plist .take{padding:10px 14px;border-radius:10px}
+.pbottom{padding:10px 14px 6px;display:flex;flex-direction:column;gap:6px}
+.big{height:52px;border-radius:14px;border:0;background:var(--red);color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+.big svg{width:19px;height:19px}
+.big.ghost{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.pcredit{display:flex;justify-content:flex-end;padding:2px 16px 12px}
+.pane{display:none;flex:1;flex-direction:column;min-height:0}.pane.on{display:flex}
+.cols2{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 14px;min-height:0}
+.cols2 .pcol{background:var(--panel);border-radius:16px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.cols2 .pcol .plist .item{background:var(--chrome)}
+.pcol-h{display:flex;align-items:center;gap:8px;padding:14px 14px 4px;font-weight:700;font-size:14.5px}
+.pcol-h svg{width:17px;height:17px;color:var(--red)}
+.pcol .pbottom{padding:8px 12px 12px}
+.meterline{margin:0 14px 10px;font-size:11.5px;color:var(--muted)}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="gBox" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D9BFF"/><stop offset="1" stop-color="#1747B8"/></linearGradient>
+    <linearGradient id="gBoxSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1747B8"/><stop offset="1" stop-color="#0E2C78"/></linearGradient>
+    <linearGradient id="gRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7E80"/><stop offset="1" stop-color="#C41E22"/></linearGradient>
+    <linearGradient id="gWhite" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CFE3FF"/></linearGradient>
+  </defs>
+  <!-- tạm: khay hộp xanh + mũi tên đỏ lên / trắng xuống -->
+  <symbol id="logo" viewBox="0 0 512 512">
+    <ellipse cx="256" cy="486" rx="200" ry="18" fill="#000" opacity=".28"/>
+    <path d="M40 300 L80 210 H432 L472 300 V430 Q472 466 436 466 H76 Q40 466 40 430Z" fill="url(#gBoxSide)"/>
+    <path d="M40 286 L80 196 H432 L472 286 V412 Q472 448 436 448 H76 Q40 448 40 412Z" fill="url(#gBox)"/>
+    <path d="M40 286 H170 Q180 336 256 336 Q332 336 342 286 H472" fill="none" stroke="#0E2C78" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M84 214 H428" stroke="#fff" stroke-width="10" opacity=".35" stroke-linecap="round"/>
+    <path d="M178 40 L268 140 H214 V262 H142 V140 H88Z" fill="url(#gRed)"/>
+    <path d="M334 290 L424 190 H370 V68 H298 V190 H244Z" fill="url(#gWhite)" stroke="#1F2126" stroke-width="10" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M12 3v18"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7h-4M14 18v3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+</svg>
+
+<div class="pv-bar">
+  <b>M-Sync · Preview layout</b>
+  <button class="pv-tab on" data-v="pc">PC Windows</button>
+  <button class="pv-tab" data-v="outer">Z Fold 7 · màn ngoài</button>
+  <button class="pv-tab" data-v="inner">Z Fold 7 · màn trong</button>
+  <span class="pv-note">Bấm thử "Lấy về", kéo file vào ô "Gửi", đổi tab trên điện thoại</span>
+</div>
+
+<!-- ================= PC ================= -->
+<div class="stage-wrap view on" id="v-pc"><div>
+<div class="win" id="pcwin">
+  <header class="top">
+    <div class="brand">
+      <svg class="brand-icon"><use href="#logo"/></svg>
+      <div class="brand-name"><span><span class="m">M</span><span class="a">-Sync</span></span><span class="latest-badge">latest</span></div>
+    </div>
+    <div class="conn"><i></i>Z Fold 7 của Mondiro · đã kết nối</div>
+    <div class="tools">
+      <button class="syncdot synced" title="Đã kết nối với Z Fold 7"><i></i></button>
+      <button class="ibtn" title="Cài đặt (Ctrl+,)"><svg><use href="#i-gear"/></svg></button>
+      <button class="ibtn upd latest" title="Kiểm tra cập nhật · Đã là bản mới nhất"><svg><use href="#i-refresh"/></svg></button>
+    </div>
+    <div class="winbtns">
+      <span><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="#fff"/></svg></span>
+      <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="#fff"/></svg></span>
+      <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10" stroke="#fff"/></svg></span>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="side">
+      <div class="card">
+        <h5>Thiết bị</h5>
+        <div class="dev"><svg><use href="#i-phone"/></svg><div><b>Z Fold 7 của Mondiro</b><span class="muted" style="font-size:12px">Cùng wifi · 192.168.1.24</span></div></div>
+        <button class="btn" style="width:100%;justify-content:center;margin-top:10px"><svg><use href="#i-qr"/></svg>Ghép điện thoại mới</button>
+      </div>
+      <div class="card">
+        <h5>Hộp tạm</h5>
+        <div class="row num"><span id="usedTxt">612 MB</span><span class="muted">/ 1 GB</span></div>
+        <div class="meter"><i id="meter" style="width:60%"></i></div>
+        <span class="muted" style="font-size:11.5px">Lấy về xong là tự xóa khỏi hộp</span>
+      </div>
+      <div class="card">
+        <h5>Lưu file nhận về</h5>
+        <div class="row"><span class="path" title="C:\Users\Mondiro\Downloads\M-Sync">Downloads\M-Sync</span><button class="btn" style="padding:5px 8px" title="Đổi thư mục"><svg><use href="#i-folder"/></svg></button></div>
+      </div>
+      <div class="card">
+        <div class="row"><span>Tự xóa file quá 24 giờ</span><span class="sw"></span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Gửi đi -->
+      <section class="col">
+        <div class="col-h"><h3><svg><use href="#i-up"/></svg>Gửi sang điện thoại</h3><span class="cnt" id="sendCnt">2</span>
+          <div class="sp"><button class="btn" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg>Chọn file</button></div></div>
+        <div class="drop" id="drop"><b>Kéo thả file vào đây</b>hoặc <kbd>Ctrl</kbd>+<kbd>V</kbd> để dán file / ảnh đã copy</div>
+        <div class="list" id="sendList">
+          <div class="item"><div class="ft psd">PSD</div><div class="meta"><div class="nm">char_idle_v3.psd</div>
+            <div class="sub num">248 MB · Điện thoại đang lấy… 63%</div><div class="prog"><i style="--p:63%"></i></div></div>
+            <button class="x" title="Hủy"><svg><use href="#i-x"/></svg></button></div>
+          <div class="item"><div class="ft zip">ZIP</div><div class="meta"><div class="nm">spine_export_boss.zip</div>
+            <div class="sub num">96 MB · Chờ điện thoại lấy</div></div>
+            <button class="x" title="Xóa khỏi hộp"><svg><use href="#i-x"/></svg></button></div>
+        </div>
+      </section>
+
+      <!-- Nhận về -->
+      <section class="col">
+        <div class="col-h"><h3><svg><use href="#i-down"/></svg>Nhận từ điện thoại</h3><span class="cnt" id="recvCnt">3</span>
+          <div class="sp"><button class="btn primary" id="takeAll" title="Lấy tất cả (Ctrl+Shift+S)">Lấy tất cả</button></div></div>
+        <div class="list" id="recvList">
+          <div class="item"><div class="ft img">JPG</div><div class="meta"><div class="nm">ref_pose_01.jpg</div><div class="sub num">4.2 MB · 2 phút trước</div></div><button class="take">Lấy về</button></div>
+          <div class="item"><div class="ft vid">MP4</div><div class="meta"><div class="nm">screen_record_anim_test.mp4</div><div class="sub num">212 MB · 5 phút trước</div></div><button class="take">Lấy về</button></div>
+          <div class="item"><div class="ft img">PNG</div><div class="meta"><div class="nm">sketch_concept_forest.png</div><div class="sub num">52 MB · 12 phút trước</div></div><button class="take">Lấy về</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="foot"><span>Wifi: Mondiro-Office</span><span class="num">PC: 192.168.1.12</span><span class="credit">Created by Mondiro</span></footer>
+  <div class="toast" id="toast"></div>
+</div>
+<p class="cap">Cửa sổ PC 1120×690. Thanh tiêu đề Windows được ẩn, 3 nút cửa sổ nằm chung màu header.</p>
+</div></div>
+
+<!-- ================= Phone outer ================= -->
+<div class="stage-wrap view" id="v-outer"><div>
+<div class="phones">
+<div class="phone outer"><div class="scr">
+  <div class="sbar"><span>9:41</span><span>Wi-Fi 100%</span></div>
+  <div class="trow">
+    <button class="syncdot synced" title="Đã kết nối PC"><i></i></button>
+    <button class="ibtn" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
+    <button class="ibtn upd latest" title="Kiểm tra cập nhật"><svg><use href="#i-refresh"/></svg></button><span class="latest-badge lt">latest</span>
+  </div>
+  <div class="pc-card"><svg><use href="#i-pc"/></svg><div><b>PC-MONDIRO</b><span class="sub">Cùng wifi Mondiro-Office</span></div><span class="pill">Đã kết nối</span></div>
+  <div class="seg" id="seg"><span class="ind"></span>
+    <button class="on" data-p="get">Lấy về (2)</button><button data-p="put">Gửi lên PC (3)</button></div>
+
+  <div class="pane on" data-pane="get">
+    <div class="plist">
+      <div class="item"><div class="ft psd">PSD</div><div class="meta"><div class="nm">char_idle_v3.psd</div><div class="sub num">248 MB · từ PC</div></div><button class="take">Lấy về</button></div>
+      <div class="item"><div class="ft zip">ZIP</div><div class="meta"><div class="nm">spine_export_boss.zip</div><div class="sub num">96 MB · từ PC</div></div><button class="take">Lấy về</button></div>
+    </div>
+    <div class="pbottom"><button class="big"><svg><use href="#i-down"/></svg>Lấy tất cả</button></div>
+  </div>
+  <div class="pane" data-pane="put">
+    <div class="plist">
+      <div class="item"><div class="ft img">JPG</div><div class="meta"><div class="nm">ref_pose_01.jpg</div><div class="sub num">4.2 MB · Chờ PC lấy</div></div><button class="x" title="Xóa"><svg><use href="#i-x"/></svg></button></div>
+      <div class="item"><div class="ft vid">MP4</div><div class="meta"><div class="nm">screen_record_anim_test.mp4</div><div class="sub num">212 MB · Đang gửi 41%</div><div class="prog"><i style="--p:41%"></i></div></div><button class="x" title="Hủy"><svg><use href="#i-x"/></svg></button></div>
+      <div class="item"><div class="ft img">PNG</div><div class="meta"><div class="nm">sketch_concept_forest.png</div><div class="sub num">52 MB · Chờ PC lấy</div></div><button class="x" title="Xóa"><svg><use href="#i-x"/></svg></button></div>
+    </div>
+    <div class="pbottom"><button class="big"><svg><use href="#i-up"/></svg>Chọn file gửi lên PC</button></div>
+  </div>
+  <div class="pcredit"><span class="credit">Created by Mondiro</span></div>
+</div></div>
+</div>
+<p class="cap">Màn ngoài (dài, hẹp): 1 cột, tab "Lấy về / Gửi lên PC". Nút to nằm dưới cho dễ bấm bằng ngón cái.</p>
+</div></div>
+
+<!-- ================= Phone inner ================= -->
+<div class="stage-wrap view" id="v-inner"><div>
+<div class="phones">
+<div class="phone inner"><div class="scr">
+  <div class="sbar"><span>9:41</span><span>Wi-Fi 100%</span></div>
+  <div class="trow">
+    <button class="syncdot synced" title="Đã kết nối PC"><i></i></button>
+    <button class="ibtn" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
+    <button class="ibtn upd latest" title="Kiểm tra cập nhật"><svg><use href="#i-refresh"/></svg></button><span class="latest-badge lt">latest</span>
+  </div>
+  <div class="pc-card"><svg><use href="#i-pc"/></svg><div><b>PC-MONDIRO</b><span class="sub">Cùng wifi Mondiro-Office · Hộp tạm 612 MB / 1 GB</span></div><span class="pill">Đã kết nối</span></div>
+  <div class="cols2">
+    <div class="pcol">
+      <div class="pcol-h"><svg><use href="#i-down"/></svg>Lấy về từ PC <span class="cnt">2</span></div>
+      <div class="plist">
+        <div class="item"><div class="ft psd">PSD</div><div class="meta"><div class="nm">char_idle_v3.psd</div><div class="sub num">248 MB</div></div><button class="take">Lấy về</button></div>
+        <div class="item"><div class="ft zip">ZIP</div><div class="meta"><div class="nm">spine_export_boss.zip</div><div class="sub num">96 MB</div></div><button class="take">Lấy về</button></div>
+      </div>
+      <div class="pbottom"><button class="big"><svg><use href="#i-down"/></svg>Lấy tất cả</button></div>
+    </div>
+    <div class="pcol">
+      <div class="pcol-h"><svg><use href="#i-up"/></svg>Gửi lên PC <span class="cnt">3</span></div>
+      <div class="plist">
+        <div class="item"><div class="ft img">JPG</div><div class="meta"><div class="nm">ref_pose_01.jpg</div><div class="sub num">4.2 MB · Chờ PC lấy</div></div><button class="x"><svg><use href="#i-x"/></svg></button></div>
+        <div class="item"><div class="ft vid">MP4</div><div class="meta"><div class="nm">screen_record_anim_test.mp4</div><div class="sub num">212 MB · Đang gửi 41%</div><div class="prog"><i style="--p:41%"></i></div></div><button class="x"><svg><use href="#i-x"/></svg></button></div>
+        <div class="item"><div class="ft img">PNG</div><div class="meta"><div class="nm">sketch_concept_forest.png</div><div class="sub num">52 MB · Chờ PC lấy</div></div><button class="x"><svg><use href="#i-x"/></svg></button></div>
+      </div>
+      <div class="pbottom"><button class="big"><svg><use href="#i-up"/></svg>Chọn file gửi lên PC</button></div>
+    </div>
+  </div>
+  <div class="pcredit" style="padding-top:10px"><span class="credit">Created by Mondiro</span></div>
+</div></div>
+</div>
+<p class="cap">Màn trong (gần vuông): 2 cột cạnh nhau, không cần đổi tab.</p>
+</div></div>
+
+<script>
+// preview tabs
+document.querySelectorAll('.pv-tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.pv-tab').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));
+});
+// phone segmented
+const seg=document.getElementById('seg');
+seg.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  seg.classList.toggle('right',b.dataset.p==='put');
+  document.querySelectorAll('#v-outer .pane').forEach(p=>p.classList.toggle('on',p.dataset.pane===b.dataset.p));
+});
+// toast
+function toast(el,msg){const t=el.querySelector('.toast')||document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
+let used=612;
+function sizeOf(it){const m=it.querySelector('.sub').textContent.match(/([\d.]+) MB/);return m?+m[1]:0}
+function remove(it,list,cnt){it.classList.add('leaving');setTimeout(()=>{it.remove();
+  if(cnt)document.getElementById(cnt).textContent=list.children.length;
+  if(!list.children.length)list.innerHTML='<div class="empty"><h4>Hộp trống</h4>Điện thoại gửi file lên sẽ hiện ở đây</div>';},380)}
+// "Lấy về" trên PC
+const recv=document.getElementById('recvList');
+recv.addEventListener('click',e=>{const b=e.target.closest('.take');if(!b)return;const it=b.closest('.item');
+  used=Math.max(0,used-sizeOf(it));updMeter();
+  toast(document.getElementById('pcwin'),'Đã lưu vào Downloads\\M-Sync · đã xóa khỏi hộp');remove(it,recv,'recvCnt')});
+document.getElementById('takeAll').onclick=()=>{const its=[...recv.querySelectorAll('.item')];if(!its.length)return;
+  its.forEach((it,i)=>setTimeout(()=>{used=Math.max(0,used-sizeOf(it));updMeter();remove(it,recv,'recvCnt')},i*80));
+  toast(document.getElementById('pcwin'),'Đã lấy '+its.length+' file · hộp đã dọn sạch')};
+document.getElementById('sendList').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)return;const it=b.closest('.item');
+  used=Math.max(0,used-sizeOf(it));updMeter();remove(it,document.getElementById('sendList'),'sendCnt')});
+function updMeter(){document.getElementById('meter').style.width=Math.min(100,used/1024*100)+'%';
+  document.getElementById('usedTxt').textContent=Math.round(used)+' MB'}
+// Phone take buttons
+document.querySelectorAll('.phone').forEach(ph=>ph.addEventListener('click',e=>{const b=e.target.closest('.take,.x');if(!b)return;
+  const it=b.closest('.item');remove(it,it.parentNode)}));
+// Drop zone
+const drop=document.getElementById('drop'),sendList=document.getElementById('sendList');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{[...e.dataTransfer.files].forEach(f=>{const mb=f.size/1048576;
+  if(used+mb>1024){toast(document.getElementById('pcwin'),'Hộp tạm chỉ chứa tối đa 1 GB');return}
+  used+=mb;updMeter();const ext=(f.name.split('.').pop()||'').toUpperCase().slice(0,4);
+  const d=document.createElement('div');d.className='item';d.style.animation='rise .3s var(--ease-out)';
+  d.innerHTML=`<div class="ft doc">${ext}</div><div class="meta"><div class="nm"></div><div class="sub num">${mb.toFixed(1)} MB · Chờ điện thoại lấy</div></div><button class="x" title="Xóa khỏi hộp"><svg><use href="#i-x"/></svg></button>`;
+  d.querySelector('.nm').textContent=f.name;sendList.prepend(d);document.getElementById('sendCnt').textContent=sendList.querySelectorAll('.item').length});});
+</script>
+</body>
+</html>
