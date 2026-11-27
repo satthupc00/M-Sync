@@ -130,7 +130,7 @@ function render() {
   dot.title = on.length ? 'Đã kết nối với ' + on.map(d => d.name).join(', ') : 'Chưa có điện thoại kết nối';
   $('#wifiTxt').textContent = 'Wifi: ' + (state.net.wifi || 'mạng dây / không rõ');
   $('#ipTxt').textContent = (state.net.ips || []).length ? 'PC: ' + state.net.ips[0] + (state.net.port ? ':' + state.net.port : '') : 'Không có mạng';
-  if (!$('#mSettings').hidden) renderSetDevs();
+  if (isOpen($('#mSettings'))) renderSetDevs();
 }
 // cập nhật "x phút trước"
 setInterval(() => renderList($('#recvList'), state.toPC, buildRecv, '<h4>Hộp trống</h4>File và chữ điện thoại gửi lên sẽ hiện ở đây'), 30000);
@@ -199,7 +199,7 @@ window.addEventListener('drop', async (e) => {
 // ---------- phím tắt ----------
 window.addEventListener('keydown', (e) => {
   const inInput = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') && document.activeElement.type !== 'checkbox';
-  if (e.key === 'Escape') { const m = [...document.querySelectorAll('.scrim')].reverse().find(x => !x.hidden); if (m) closeModal(m); return; }
+  if (e.key === 'Escape') { $('#toast').classList.remove('show'); const m = [...document.querySelectorAll('.scrim')].reverse().find(isOpen); if (m) closeModal(m); return; }
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
   if (k === 'v' && !inInput && !e.shiftKey) { e.preventDefault(); doPaste(); }
@@ -210,8 +210,9 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------- modal ----------
-function openModal(m) { m.hidden = false; const f = m.querySelector('button,input'); f && f.focus({ preventScroll: true }); }
-function closeModal(m) { m.hidden = true; if (m.id === 'mPair') api.pairStop(); }
+const isOpen = (m) => m.classList.contains('open');
+function openModal(m) { m.classList.add('open'); const f = m.querySelector('button,input'); f && f.focus({ preventScroll: true }); }
+function closeModal(m) { if (!isOpen(m)) return; m.classList.remove('open'); if (m.id === 'mPair') api.pairStop(); }
 document.querySelectorAll('.scrim').forEach(m => {
   m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(m); });
   m.querySelector('[data-close]').onclick = () => closeModal(m);
@@ -232,9 +233,9 @@ async function openPair() {
     <div class="waiting"><i></i>Đang chờ điện thoại… Mã dùng được trong 10 phút</div>`;
 }
 api.onPaired((d) => {
-  if ($('#mPair').hidden) { toast('Đã ghép ' + d.name); return; }
+  if (!isOpen($('#mPair'))) { toast('Đã ghép ' + d.name); return; }
   $('#pairBody').innerHTML = `<div class="okmsg"><div class="big"><svg><use href="#i-check"/></svg></div><b style="font-size:15px">Đã ghép ${esc(d.name)}</b><span class="muted">Giờ có thể gửi file qua lại rồi</span></div>`;
-  setTimeout(() => { if (!$('#mPair').hidden) closeModal($('#mPair')); }, 1800);
+  setTimeout(() => closeModal($('#mPair')), 1800);
 });
 
 function renderSetDevs() {

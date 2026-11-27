@@ -61,16 +61,16 @@
 
     <main class="main">
       <section class="col">
-        <div class="col-h"><h3><svg><use href="#i-up"/></svg>Gửi sang điện thoại</h3><span class="cnt" id="sendCnt">0</span>
+        <div class="col-h"><h3><svg><use href="#i-up"/></svg><span class="ttl">Gửi sang điện thoại</span></h3><span class="cnt" id="sendCnt">0</span>
           <div class="sp">
-            <button class="btn" id="btnPaste" title="Gửi chữ / link / ảnh đang copy (Ctrl+V)"><svg><use href="#i-text"/></svg>Dán chữ</button>
-            <button class="btn" id="btnPick" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg>Chọn file</button>
+            <button class="btn" id="btnPaste" title="Gửi chữ / link / ảnh đang copy (Ctrl+V)"><svg><use href="#i-text"/></svg><span class="t">Dán chữ</span></button>
+            <button class="btn" id="btnPick" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg><span class="t">Chọn file</span></button>
           </div></div>
         <div class="drop" id="drop"><b>Kéo thả file vào đây</b>hoặc <kbd>Ctrl</kbd>+<kbd>V</kbd> để dán file / ảnh / chữ đã copy</div>
         <div class="list" id="sendList"></div>
       </section>
       <section class="col">
-        <div class="col-h"><h3><svg><use href="#i-down"/></svg>Nhận từ điện thoại</h3><span class="cnt" id="recvCnt">0</span>
+        <div class="col-h"><h3><svg><use href="#i-down"/></svg><span class="ttl">Nhận từ điện thoại</span></h3><span class="cnt" id="recvCnt">0</span>
           <div class="sp"><button class="btn primary" id="btnTakeAll" title="Lấy tất cả (Ctrl+Shift+S)">Lấy tất cả</button></div></div>
         <div class="list" id="recvList"></div>
       </section>
@@ -84,7 +84,7 @@
 <div class="toast" id="toast"><span></span><button hidden></button></div>
 
 <!-- Ghép điện thoại -->
-<div class="scrim" id="mPair" hidden>
+<div class="scrim" id="mPair">
   <div class="modal" role="dialog" aria-label="Ghép điện thoại">
     <div class="modal-h"><h3><svg class="i"><use href="#i-qr"/></svg>Ghép điện thoại</h3><button class="x" data-close title="Đóng (Esc)"><svg><use href="#i-x"/></svg></button></div>
     <div class="modal-b" id="pairBody"></div>
@@ -92,7 +92,7 @@
 </div>
 
 <!-- Cài đặt -->
-<div class="scrim" id="mSettings" hidden>
+<div class="scrim" id="mSettings">
   <div class="modal" role="dialog" aria-label="Cài đặt">
     <div class="modal-h"><h3><svg class="i"><use href="#i-gear"/></svg>Cài đặt</h3><button class="x" data-close title="Đóng (Esc)"><svg><use href="#i-x"/></svg></button></div>
     <div class="modal-b">
@@ -117,7 +117,7 @@
 </div>
 
 <!-- What's new -->
-<div class="scrim" id="mWhatsNew" hidden>
+<div class="scrim" id="mWhatsNew">
   <div class="modal" role="dialog" aria-label="What's new">
     <div class="modal-h"><h3><svg class="i"><use href="#i-sparkles"/></svg>What's new</h3><button class="x" data-close title="Đóng (Esc)"><svg><use href="#i-x"/></svg></button></div>
     <div class="modal-b wn" id="wnBody"></div>

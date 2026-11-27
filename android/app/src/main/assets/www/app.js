@@ -175,14 +175,14 @@ $('#btnUnpair').onclick = (e) => {
 $('#btnOpenDl').onclick = () => N.openDownloads();
 
 // ---------- sheet ----------
-function openSheet(s) { s.hidden = false; }
-function closeSheet(s) { s.hidden = true; }
+function openSheet(s) { s.classList.add('open'); }
+function closeSheet(s) { s.classList.remove('open'); }
 document.querySelectorAll('.scrim').forEach(s => {
   s.addEventListener('click', (e) => { if (e.target === s) closeSheet(s); });
   s.querySelector('[data-close]').onclick = () => closeSheet(s);
 });
 window.onBack = () => {
-  const s = [...document.querySelectorAll('.scrim')].reverse().find(x => !x.hidden);
+  const s = [...document.querySelectorAll('.scrim')].reverse().find(x => x.classList.contains('open'));
   if (s) { closeSheet(s); return true; }
   if (!$('#mainScreen').hidden && window.innerWidth < 600 && $('#seg').classList.contains('right')) { setTab('get'); return true; }
   return false;
@@ -279,7 +279,7 @@ function makeMock() {
       send('update', { state: 'latest' });
     },
     take(id) {
-      const it = mbox.toPhone.find(i => i.id === id);
+      const it = mbox.toPhone.find(i => i.id === id); if (!it) return;
       mbox = { ...mbox, toPhone: mbox.toPhone.filter(i => i.id !== id) };
       setTimeout(() => { send('local', { uploads: [], downloads: {} }); send('box', mbox); send('toast', it.kind === 'text' ? { msg: 'Đã sao chép · đã xóa khỏi hộp' } : { msg: 'Đã lưu vào Download/MSync · đã xóa khỏi hộp', label: 'Mở', uri: 'x' }); }, 600);
     },
