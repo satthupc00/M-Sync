@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>MSync</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7h-4M14 18v3"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></symbol>
+</svg>
+
+<div id="app">
+  <div class="trow">
+    <button class="syncdot" id="dot" aria-label="Kết nối"><i></i></button>
+    <button class="ibtn" id="btnSettings" aria-label="Cài đặt"><svg><use href="#i-gear"/></svg></button>
+    <button class="ibtn upd" id="btnUpd" aria-label="Kiểm tra cập nhật"><svg><use href="#i-refresh"/></svg></button><span class="latest" id="latestBadge" hidden>latest</span>
+  </div>
+
+  <!-- chưa ghép -->
+  <div class="pairs" id="pairScreen" hidden>
+    <img class="logo" src="icon.png" alt="">
+    <h2><span class="m">M</span>Sync</h2>
+    <ol>
+      <li>Mở app <b>MSync</b> trên PC (cùng wifi với điện thoại)</li>
+      <li>Trên PC bấm <b>Ghép điện thoại mới</b></li>
+      <li>Bấm nút dưới để quét mã QR trên màn hình PC</li>
+    </ol>
+    <button class="big" id="btnScan"><svg><use href="#i-qr"/></svg>Quét mã QR</button>
+    <button class="linkbtn" id="btnManual">Không quét được? Nhập mã tay</button>
+    <div class="manual" id="manualBox" hidden>
+      <input class="field" id="inAddr" inputmode="decimal" placeholder="Địa chỉ PC (vd 192.168.1.12)" autocomplete="off">
+      <input class="field code" id="inCode" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" autocomplete="off">
+      <button class="big" id="btnPairManual">Ghép</button>
+    </div>
+    <div class="err" id="pairErr"></div>
+  </div>
+
+  <!-- đã ghép -->
+  <div id="mainScreen" style="display:flex;flex-direction:column;flex:1;min-height:0" hidden>
+    <div class="pc-card"><svg><use href="#i-pc"/></svg><div class="meta"><b id="pcName">PC</b><span class="sub" id="pcSub">Đang tìm PC…</span></div><span class="pill wait" id="pcPill">Đang tìm</span></div>
+    <div class="updbar" id="updBar" hidden><span id="updTxt">Có bản mới</span><button id="updGo">Cập nhật</button></div>
+    <div class="seg" id="seg"><span class="ind"></span>
+      <button class="on" data-p="get" id="tabGet">Lấy về</button><button data-p="put" id="tabPut">Gửi lên PC</button></div>
+    <div class="panes">
+      <div class="pane on" data-pane="get">
+        <div class="pcol-h"><svg><use href="#i-down"/></svg>Lấy về từ PC <span class="cnt" id="cntGet">0</span></div>
+        <div class="plist" id="listGet"></div>
+        <div class="pbottom"><button class="big" id="btnTakeAll"><svg><use href="#i-down"/></svg>Lấy tất cả</button></div>
+      </div>
+      <div class="pane" data-pane="put">
+        <div class="pcol-h"><svg><use href="#i-up"/></svg>Gửi lên PC <span class="cnt" id="cntPut">0</span></div>
+        <div class="plist" id="listPut"></div>
+        <div class="pbottom row2"><button class="big" id="btnPick"><svg><use href="#i-up"/></svg><span class="lbl-long">Chọn file gửi lên PC</span><span class="lbl-short">Chọn file</span></button><button class="big ghost" id="btnText"><svg><use href="#i-text"/></svg>Dán chữ / link</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pcredit"><span class="credit">Created by Mondiro</span></div>
+</div>
+
+<div class="toast" id="toast"><span></span><button hidden></button></div>
+
+<div class="scrim" id="sSettings" hidden>
+  <div class="sheet" role="dialog" aria-label="Cài đặt">
+    <div class="grab"></div>
+    <div class="sheet-h"><h3><svg><use href="#i-gear"/></svg>Cài đặt</h3><button class="x" data-close aria-label="Đóng"><svg><use href="#i-x"/></svg></button></div>
+    <div class="group" id="grpPc">
+      <h5>Máy tính đã ghép</h5>
+      <div class="setrow"><span><span id="setPc">—</span><small id="setPcSub"></small></span><button class="btn danger" id="btnUnpair">Bỏ ghép</button></div>
+      <div class="setrow"><span>Ghép lại / đổi PC<small>Quét mã QR mới trên PC</small></span><button class="btn" id="btnRescan"><svg><use href="#i-qr"/></svg>Quét</button></div>
+    </div>
+    <div class="group">
+      <h5>File nhận về</h5>
+      <div class="setrow"><span>Download/MSync<small>File lấy từ PC lưu ở đây</small></span><button class="btn" id="btnOpenDl"><svg><use href="#i-folder"/></svg>Mở</button></div>
+    </div>
+    <div class="group">
+      <h5>Phiên bản</h5>
+      <div class="setrow"><span>MSync <b class="num" id="verTxt"></b></span>
+        <span style="display:flex;gap:6px"><button class="btn" id="btnWhatsNew"><svg><use href="#i-sparkles"/></svg>What's new</button>
+        <button class="btn" id="btnUpd2" aria-label="Kiểm tra cập nhật"><svg><use href="#i-refresh"/></svg></button></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="sText" hidden>
+  <div class="sheet" role="dialog" aria-label="Gửi chữ">
+    <div class="grab"></div>
+    <div class="sheet-h"><h3><svg><use href="#i-text"/></svg>Gửi chữ / link lên PC</h3><button class="x" data-close aria-label="Đóng"><svg><use href="#i-x"/></svg></button></div>
+    <textarea class="field" id="inText" placeholder="Gõ hoặc dán chữ / link ở đây"></textarea>
+    <div style="height:10px"></div>
+    <button class="big" id="btnSendText"><svg><use href="#i-up"/></svg>Gửi lên PC</button>
+  </div>
+</div>
+
+<div class="scrim" id="sWhatsNew" hidden>
+  <div class="sheet wn" role="dialog" aria-label="What's new">
+    <div class="grab"></div>
+    <div class="sheet-h"><h3><svg><use href="#i-sparkles"/></svg>What's new</h3><button class="x" data-close aria-label="Đóng"><svg><use href="#i-x"/></svg></button></div>
+    <div id="wnBody"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

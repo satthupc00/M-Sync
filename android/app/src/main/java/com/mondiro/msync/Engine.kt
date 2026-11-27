@@ -1,0 +1,542 @@
+package com.mondiro.msync
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.provider.Settings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.InputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.URL
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Lõi kết nối với PC: tự tìm PC trong wifi, theo dõi hộp tạm, gửi / tải file.
+ * Mọi sự kiện được báo ra ngoài qua [listener] dưới dạng (type, json).
+ */
+class Engine(private val ctx: Context) {
+
+    var listener: ((String, JSONObject) -> Unit)? = null
+
+    private val prefs = ctx.getSharedPreferences("msync", Context.MODE_PRIVATE)
+    private val io = Executors.newCachedThreadPool()
+    private val uploadQ = Executors.newSingleThreadExecutor()
+    private val downloadQ = Executors.newSingleThreadExecutor()
+
+    @Volatile var status = "unpaired"; private set
+    @Volatile private var host: String = prefs.getString("host", "") ?: ""
+    @Volatile private var port: Int = prefs.getInt("port", 47800)
+    @Volatile var lastBox: JSONObject? = null; private set
+    private var rev = 0L
+
+    private val running = AtomicBoolean(false)
+    @Volatile private var foreground = false
+    private var loopThread: Thread? = null
+
+    // việc đang chạy trên máy
+    data class Up(val id: String, val uri: Uri?, val text: String?, val name: String, var size: Long,
+                  @Volatile var progress: Float = 0f, @Volatile var status: String = "queued",
+                  @Volatile var cancel: Boolean = false, @Volatile var conn: HttpURLConnection? = null)
+    private val uploads = CopyOnWriteArrayList<Up>()
+    private val downloads = ConcurrentHashMap<String, Float>() // itemId -> tiến độ (-1 = chờ)
+    private val downloadCancel = ConcurrentHashMap<String, Boolean>()
+
+    val token: String get() = prefs.getString("token", "") ?: ""
+    val pcName: String get() = prefs.getString("pcName", "") ?: ""
+    val paired: Boolean get() = token.isNotEmpty()
+
+    init { if (paired) status = "searching" }
+
+    fun busy(): Boolean = uploads.isNotEmpty() || downloads.isNotEmpty()
+
+    // ---------- vòng theo dõi ----------
+    fun setForeground(fg: Boolean) {
+        foreground = fg
+        if (fg || busy()) startLoop()
+    }
+
+    @Synchronized
+    private fun shouldExit(): Boolean {
+        if (!foreground && !busy()) { running.set(false); return true }
+        return false
+    }
+
+    @Synchronized
+    private fun startLoop() {
+        if (running.get()) { loopThread?.interrupt(); return }
+        running.set(true)
+        loopThread = Thread({ loop() }, "msync-loop").apply { isDaemon = true; start() }
+    }
+
+    private fun loop() {
+        var fails = 0
+        while (running.get()) {
+            if (shouldExit()) return
+            if (!paired) { setStatus("unpaired"); sleep(1500); continue }
+            if (host.isEmpty() || fails >= 2) {
+                setStatus("searching")
+                if (!discover()) { fails++; sleep(if (fails < 6) 2000 else 5000); continue }
+                fails = 0
+            }
+            try {
+                val (code, body) = request("GET", "/api/state?rev=$rev", null, readTimeout = 35000)
+                if (code == 401) { onUnauthorized(); continue }
+                if (code != 200) throw Exception("http $code")
+                val j = JSONObject(body)
+                rev = j.optLong("rev")
+                lastBox = j
+                fails = 0
+                setStatus("connected")
+                if (j.optString("pcName").isNotEmpty() && j.optString("pcName") != pcName) prefs.edit().putString("pcName", j.optString("pcName")).apply()
+                emit("box", j)
+            } catch (e: InterruptedException) {
+                // bị đánh thức để làm mới
+            } catch (e: Exception) {
+                fails++
+                rev = 0
+                if (status == "connected") setStatus("searching")
+                sleep(1000)
+            }
+        }
+    }
+
+    fun refresh() { rev = 0; loopThread?.interrupt() }
+
+    private fun onUnauthorized() {
+        prefs.edit().remove("token").apply()
+        rev = 0; lastBox = null
+        setStatus("unpaired")
+        toast("PC đã bỏ ghép điện thoại này. Quét mã QR để ghép lại.")
+    }
+
+    private fun setStatus(s: String) {
+        if (status == s) return
+        status = s
+        emit("conn", connJson())
+    }
+
+    fun connJson(): JSONObject = JSONObject().put("status", status).put("pcName", pcName).put("host", host)
+
+    private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) {} }
+
+    // ---------- tìm PC trong wifi (UDP) ----------
+    private fun discover(): Boolean {
+        val pcId = prefs.getString("pcId", "") ?: ""
+        // thử địa chỉ cũ trước
+        if (host.isNotEmpty() && hello(host, port, pcId)) return true
+        val hosts = (prefs.getString("hosts", "") ?: "").split(",").filter { it.isNotBlank() && it != host }
+        for (h in hosts) if (hello(h, port, pcId)) { saveHost(h, port); return true }
+        try {
+            DatagramSocket().use { s ->
+                s.broadcast = true
+                s.soTimeout = 400
+                val msg = "MSYNC?".toByteArray()
+                val targets = mutableSetOf<InetAddress>(InetAddress.getByName("255.255.255.255"))
+                targets.addAll(subnetBroadcasts())
+                val until = System.currentTimeMillis() + 1800
+                var round = 0
+                while (System.currentTimeMillis() < until) {
+                    if (round++ % 3 == 0) for (t in targets) try { s.send(DatagramPacket(msg, msg.size, t, 47801)) } catch (_: Exception) {}
+                    try {
+                        val buf = ByteArray(1024)
+                        val p = DatagramPacket(buf, buf.size)
+                        s.receive(p)
+                        val j = JSONObject(String(p.data, 0, p.length))
+                        if (j.optString("app") == "msync" && (pcId.isEmpty() || j.optString("pcId") == pcId)) {
+                            val h = p.address.hostAddress ?: continue
+                            val pt = j.optInt("port", 47800)
+                            if (hello(h, pt, pcId)) { saveHost(h, pt); return true }
+                        }
+                    } catch (_: java.net.SocketTimeoutException) {}
+                }
+            }
+        } catch (_: Exception) {}
+        return false
+    }
+
+    private fun subnetBroadcasts(): List<InetAddress> {
+        val out = mutableListOf<InetAddress>()
+        try {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java)
+            for (n in cm.allNetworks) {
+                val lp = cm.getLinkProperties(n) ?: continue
+                for (la in lp.linkAddresses) {
+                    val a = la.address as? Inet4Address ?: continue
+                    if (a.isLoopbackAddress) continue
+                    val pre = la.prefixLength
+                    val ip = a.address.fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xff) }
+                    val mask = if (pre == 0) 0L else (0xffffffffL shl (32 - pre)) and 0xffffffffL
+                    val bc = (ip and mask) or (mask.inv() and 0xffffffffL)
+                    out.add(InetAddress.getByAddress(byteArrayOf((bc shr 24).toByte(), (bc shr 16).toByte(), (bc shr 8).toByte(), bc.toByte())))
+                }
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    private fun hello(h: String, p: Int, pcId: String): Boolean = try {
+        val c = (URL("http://$h:$p/api/hello").openConnection() as HttpURLConnection).apply { connectTimeout = 1200; readTimeout = 2000 }
+        val ok = c.responseCode == 200 && JSONObject(c.inputStream.bufferedReader().readText()).let { it.optString("app") == "msync" && (pcId.isEmpty() || it.optString("pcId") == pcId) }
+        c.disconnect(); ok
+    } catch (_: Exception) { false }
+
+    private fun saveHost(h: String, p: Int) {
+        host = h; port = p
+        prefs.edit().putString("host", h).putInt("port", p).apply()
+    }
+
+    // ---------- HTTP ----------
+    private fun open(method: String, path: String, readTimeout: Int = 15000): HttpURLConnection {
+        val c = URL("http://$host:$port$path").openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 4000
+        c.readTimeout = readTimeout
+        c.setRequestProperty("X-MSync-Token", token)
+        return c
+    }
+
+    private fun request(method: String, path: String, body: JSONObject?, readTimeout: Int = 15000): Pair<Int, String> {
+        val c = open(method, path, readTimeout)
+        try {
+            if (body != null) {
+                val b = body.toString().toByteArray()
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setFixedLengthStreamingMode(b.size)
+                c.outputStream.use { it.write(b) }
+            }
+            val code = c.responseCode
+            val txt = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+            return code to txt
+        } finally { c.disconnect() }
+    }
+
+    // ---------- ghép ----------
+    fun deviceName(): String {
+        val n = try { Settings.Global.getString(ctx.contentResolver, "device_name") } catch (_: Exception) { null }
+        return (n ?: Build.MODEL ?: "Điện thoại").take(60)
+    }
+
+    /** qr: msync://pair?h=ip1,ip2&p=47800&c=123456&id=pcid&n=name */
+    fun pairFromQr(qr: String) {
+        val u = try { Uri.parse(qr) } catch (_: Exception) { null }
+        if (u == null || u.scheme != "msync" || u.host != "pair") { emit("pairError", JSONObject().put("msg", "Mã QR này không phải của MSync")); return }
+        val hosts = (u.getQueryParameter("h") ?: "").split(",").filter { it.isNotBlank() }
+        val p = u.getQueryParameter("p")?.toIntOrNull() ?: 47800
+        val code = u.getQueryParameter("c") ?: ""
+        pair(hosts, p, code)
+    }
+
+    fun pairManual(addr: String, code: String) {
+        val a = addr.trim()
+        val h = a.substringBefore(":")
+        val p = a.substringAfter(":", "47800").toIntOrNull() ?: 47800
+        if (h.isEmpty()) { emit("pairError", JSONObject().put("msg", "Nhập địa chỉ PC (vd 192.168.1.12)")); return }
+        pair(listOf(h), p, code.trim())
+    }
+
+    private fun pair(hosts: List<String>, p: Int, code: String) {
+        io.execute {
+            var lastErr = "Không kết nối được PC. Kiểm tra 2 máy cùng wifi và app MSync trên PC đang mở."
+            for (h in hosts) {
+                try {
+                    val c = (URL("http://$h:$p/api/pair").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 2500; readTimeout = 5000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    val body = JSONObject().put("code", code).put("name", deviceName()).put("oldDeviceId", prefs.getString("deviceId", "")).toString().toByteArray()
+                    c.outputStream.use { it.write(body) }
+                    val rc = c.responseCode
+                    val txt = (if (rc < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+                    c.disconnect()
+                    if (rc == 200) {
+                        val j = JSONObject(txt)
+                        prefs.edit()
+                            .putString("token", j.getString("token"))
+                            .putString("deviceId", j.optString("deviceId"))
+                            .putString("pcId", j.optString("pcId"))
+                            .putString("pcName", j.optString("name"))
+                            .putString("hosts", hosts.joinToString(","))
+                            .apply()
+                        saveHost(h, p)
+                        rev = 0
+                        status = "searching"
+                        emit("paired", JSONObject().put("name", j.optString("name")))
+                        emit("conn", connJson())
+                        startLoop(); refresh()
+                        return@execute
+                    }
+                    val err = try { JSONObject(txt).optString("error") } catch (_: Exception) { "" }
+                    lastErr = when (err) {
+                        "badcode" -> "Sai mã ghép. Kiểm tra lại 6 số trên PC."
+                        "nopair" -> "Mã đã hết hạn. Trên PC bấm \"Ghép điện thoại mới\" để lấy mã mới."
+                        else -> "PC báo lỗi ($rc)"
+                    }
+                    if (err == "badcode" || err == "nopair") break
+                } catch (_: Exception) {}
+            }
+            emit("pairError", JSONObject().put("msg", lastErr))
+        }
+    }
+
+    fun unpair() {
+        prefs.edit().remove("token").remove("pcId").remove("pcName").remove("host").remove("hosts").apply()
+        host = ""; rev = 0; lastBox = null
+        setStatus("unpaired")
+        emit("box", JSONObject().put("toPhone", JSONArray()).put("toPC", JSONArray()).put("used", 0).put("limit", 1073741824L))
+    }
+
+    // ---------- gửi lên PC ----------
+    fun enqueueUris(uris: List<Uri>) {
+        if (!paired) { toast("Chưa ghép với PC"); return }
+        for (u in uris) {
+            var name = "file"; var size = -1L
+            try {
+                ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        c.getString(0)?.let { name = it }
+                        if (!c.isNull(1)) size = c.getLong(1)
+                    }
+                }
+            } catch (_: Exception) {}
+            if (name == "file") u.lastPathSegment?.substringAfterLast('/')?.let { if (it.isNotBlank()) name = it }
+            val up = Up(id = "u" + System.nanoTime(), uri = u, text = null, name = name, size = size)
+            uploads.add(up)
+            uploadQ.execute { runUpload(up) }
+        }
+        emitLocal(); TransferService.update(ctx, this)
+        startLoop()
+    }
+
+    fun sendText(text: String) {
+        if (!paired) { toast("Chưa ghép với PC"); return }
+        if (text.isBlank()) { toast("Chưa có chữ để gửi"); return }
+        val up = Up(id = "t" + System.nanoTime(), uri = null, text = text, name = text.trim().lineSequence().first().take(140), size = text.toByteArray().size.toLong())
+        uploads.add(up)
+        emitLocal()
+        uploadQ.execute { runUpload(up) }
+    }
+
+    private fun runUpload(up: Up) {
+        if (up.cancel) { uploads.remove(up); emitLocal(); return }
+        up.status = "sending"; emitLocal()
+        try {
+            if (up.text != null) {
+                val (code, body) = request("POST", "/api/text", JSONObject().put("text", up.text))
+                if (code != 200) throw Exception(errMsg(code, body))
+                toast("Đã gửi chữ lên PC")
+            } else {
+                var size = up.size
+                var input: InputStream? = null
+                if (size < 0) {
+                    // không biết dung lượng: đếm trước
+                    size = 0
+                    ctx.contentResolver.openInputStream(up.uri!!)?.use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; size += n } }
+                    up.size = size
+                }
+                if (size > 1073741824L) throw Exception("File lớn hơn 1 GB")
+                input = ctx.contentResolver.openInputStream(up.uri!!) ?: throw Exception("Không đọc được file")
+                val c = open("PUT", "/api/upload", 60000)
+                up.conn = c
+                c.doOutput = true
+                c.setRequestProperty("X-Name", URLEncoder.encode(up.name, "UTF-8").replace("+", "%20"))
+                c.setRequestProperty("Content-Type", "application/octet-stream")
+                c.setFixedLengthStreamingMode(size)
+                input.use { inp ->
+                    c.outputStream.use { out ->
+                        val buf = ByteArray(1 shl 16); var sent = 0L; var last = 0L
+                        while (true) {
+                            if (up.cancel) throw InterruptedException()
+                            val n = inp.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); sent += n
+                            up.progress = if (size > 0) sent.toFloat() / size else 1f
+                            val now = System.currentTimeMillis()
+                            if (now - last > 200) { last = now; emitLocal() }
+                        }
+                    }
+                }
+                val code = c.responseCode
+                val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+                c.disconnect()
+                if (code != 200) throw Exception(errMsg(code, body))
+            }
+        } catch (e: InterruptedException) {
+            toast("Đã hủy gửi ${up.name}")
+        } catch (e: Exception) {
+            if (up.cancel) toast("Đã hủy gửi ${up.name}")
+            else toast("Gửi ${up.name} không được: ${e.message ?: "lỗi mạng"}")
+        } finally {
+            try { up.conn?.disconnect() } catch (_: Exception) {}
+            uploads.remove(up)
+            emitLocal(); TransferService.update(ctx, this)
+            refresh()
+        }
+    }
+
+    private fun errMsg(code: Int, body: String): String {
+        val e = try { JSONObject(body).optString("error") } catch (_: Exception) { "" }
+        return when {
+            e == "full" || code == 413 -> "Hộp tạm đầy (tối đa 1 GB)"
+            code == 401 -> "PC đã bỏ ghép"
+            else -> "PC báo lỗi $code"
+        }
+    }
+
+    fun cancelUpload(id: String) {
+        val up = uploads.firstOrNull { it.id == id } ?: return
+        up.cancel = true
+        if (up.status == "queued") { uploads.remove(up); emitLocal() }
+        else io.execute { try { up.conn?.disconnect() } catch (_: Exception) {} }
+    }
+
+    /** xoá món mình đã gửi (chờ PC lấy) */
+    fun removeRemote(id: String) {
+        io.execute {
+            try { request("DELETE", "/api/item/$id", null) } catch (_: Exception) { toast("Không xóa được, mất kết nối PC") }
+            refresh()
+        }
+    }
+
+    // ---------- lấy về từ PC ----------
+    private fun findItem(id: String): JSONObject? {
+        val arr = lastBox?.optJSONArray("toPhone") ?: return null
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); if (o.optString("id") == id) return o }
+        return null
+    }
+
+    fun take(id: String, quiet: Boolean = false) {
+        val it = findItem(id) ?: return
+        if (downloads.containsKey(id)) return
+        if (it.optString("kind") == "text") {
+            Clip.copy(ctx, it.optString("text"))
+            io.execute {
+                try { request("POST", "/api/ack/$id", null) } catch (_: Exception) {}
+                refresh()
+            }
+            if (!quiet) toast("Đã sao chép · đã xóa khỏi hộp")
+            return
+        }
+        downloads[id] = -1f
+        emitLocal(); TransferService.update(ctx, this)
+        startLoop()
+        downloadQ.execute { runDownload(id, it.optString("name", "file"), it.optLong("size")) }
+    }
+
+    fun takeAll() {
+        val arr = lastBox?.optJSONArray("toPhone") ?: return
+        val texts = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optString("kind") == "text") texts.add(o.optString("id")) else take(o.optString("id"), true)
+        }
+        if (texts.isNotEmpty()) {
+            val all = texts.mapNotNull { findItem(it)?.optString("text") }.joinToString("\n\n")
+            Clip.copy(ctx, all)
+            io.execute { for (t in texts) try { request("POST", "/api/ack/$t", null) } catch (_: Exception) {}; refresh() }
+            toast("Đã sao chép ${texts.size} đoạn chữ")
+        }
+    }
+
+    fun cancelDownload(id: String) { downloadCancel[id] = true }
+
+    private fun runDownload(id: String, name: String, size: Long) {
+        val cr = ctx.contentResolver
+        var uri: Uri? = null
+        try {
+            if (downloadCancel.remove(id) == true) throw InterruptedException()
+            downloads[id] = 0f; emitLocal()
+            val c = open("GET", "/api/file/$id", 60000)
+            val code = c.responseCode
+            if (code != 200) { c.disconnect(); throw Exception(if (code == 404 || code == 410) "File không còn trong hộp" else "PC báo lỗi $code") }
+            val realName = c.getHeaderField("X-Name")?.let { try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { null } } ?: name
+            val total = c.contentLengthLong.takeIf { it > 0 } ?: size
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, realName)
+                put(MediaStore.Downloads.MIME_TYPE, Mime.of(realName))
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/MSync")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val dest = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw Exception("Không tạo được file trong Download")
+            uri = dest
+            c.inputStream.use { inp ->
+                (cr.openOutputStream(dest) ?: throw Exception("Không ghi được file")).use { out ->
+                    val buf = ByteArray(1 shl 16); var got = 0L; var last = 0L
+                    while (true) {
+                        if (downloadCancel.remove(id) == true) throw InterruptedException()
+                        val n = inp.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); got += n
+                        downloads[id] = if (total > 0) got.toFloat() / total else 0f
+                        val now = System.currentTimeMillis()
+                        if (now - last > 200) { last = now; emitLocal() }
+                    }
+                    if (total > 0 && got != total) throw Exception("Mất kết nối giữa chừng")
+                }
+            }
+            c.disconnect()
+            cr.update(dest, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            try { request("POST", "/api/ack/$id", null) } catch (_: Exception) {}
+            emit("toast", JSONObject().put("msg", "Đã lưu vào Download/MSync · đã xóa khỏi hộp").put("label", "Mở").put("uri", dest.toString()))
+        } catch (e: InterruptedException) {
+            uri?.let { try { cr.delete(it, null, null) } catch (_: Exception) {} }
+            toast("Đã hủy tải $name")
+        } catch (e: Exception) {
+            uri?.let { try { cr.delete(it, null, null) } catch (_: Exception) {} }
+            toast("Tải $name không được: ${e.message ?: "lỗi mạng"}")
+        } finally {
+            downloads.remove(id)
+            emitLocal(); TransferService.update(ctx, this)
+            refresh()
+        }
+    }
+
+    // ---------- báo ra giao diện ----------
+    fun localJson(): JSONObject {
+        val ups = JSONArray()
+        for (u in uploads) ups.put(JSONObject().put("id", u.id).put("name", u.name).put("size", u.size).put("progress", u.progress.toDouble()).put("status", u.status).put("kind", if (u.text != null) "text" else "file"))
+        val dls = JSONObject()
+        for ((k, v) in downloads) dls.put(k, v.toDouble())
+        return JSONObject().put("uploads", ups).put("downloads", dls)
+    }
+
+    fun overallProgress(): Pair<Int, Int> {
+        val n = uploads.size + downloads.size
+        val p = (uploads.sumOf { it.progress.toDouble() } + downloads.values.sumOf { maxOf(0f, it).toDouble() })
+        return n to (if (n == 0) 0 else (p / n * 100).toInt())
+    }
+
+    private fun emitLocal() { emit("local", localJson()) }
+
+    fun toast(msg: String) = emit("toast", JSONObject().put("msg", msg))
+
+    private fun emit(type: String, data: JSONObject) { listener?.invoke(type, data) }
+}
+
+object Mime {
+    fun of(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+    }
+}
+
+object Clip {
+    fun copy(ctx: Context, text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("MSync", text))
+        }
+    }
+}
