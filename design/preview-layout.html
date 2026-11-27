@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>M-Sync Layout</title>
+<title>MSync Layout</title>
 <style>
 :root{
   --chrome:#1F2126;--panel:#26292F;--line:#363A42;--hover:#2F333A;--stage:#2B2D31;
@@ -45,7 +45,7 @@ button:not(:disabled):active{transform:scale(.95);transition-duration:.06s}
 @keyframes syncPulse{50%{transform:scale(.7);opacity:.6}}
 .latest-badge{font-size:10.5px;font-weight:800;color:#2EB872;background:#2eb87224;padding:1px 7px;border-radius:20px;line-height:16px;animation:pop .32s var(--ease-spring)}
 @keyframes pop{from{transform:scale(.6);opacity:0}}
-.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 12px;display:inline-flex;align-items:center;gap:6px}
+.btn{white-space:nowrap;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 12px;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--red);transform:translateY(-1px)}
 .btn svg{width:15px;height:15px}
 .btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600;position:relative;overflow:hidden}
@@ -57,9 +57,10 @@ button:not(:disabled):active{transform:scale(.95);transition-duration:.06s}
 .num{font-variant-numeric:tabular-nums}
 
 .item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;background:var(--panel);border:1px solid transparent}
-.item:hover{transform:translateX(3px);box-shadow:inset 3px 0 0 var(--red)}
+.item:hover{transform:translateY(-1px);box-shadow:0 0 0 1px var(--red)}
 .item .ft{width:34px;height:34px;border-radius:6px;display:grid;place-items:center;font-size:9.5px;font-weight:800;flex:0 0 auto;letter-spacing:.02em}
 .ft.img{background:#22C3A633;color:#4DE0C2}.ft.vid{background:#7B5CFF33;color:#A893FF}.ft.zip{background:#F2B84B2e;color:var(--warn)}
+.ft.txt{background:#E5383B26;color:#FF7E80}
 .ft.psd{background:#3D9BFF33;color:#7CBBFF}.ft.doc{background:#8D929C33;color:#C4C7CD}
 .item .meta{flex:1;min-width:0}
 .item .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
@@ -77,7 +78,7 @@ button:not(:disabled):active{transform:scale(.95);transition-duration:.06s}
 .empty h4{margin:0 0 4px;color:var(--text);font-size:15px}
 
 .toast{position:absolute;left:50%;bottom:44px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:#30333A;
-  border-left:3px solid var(--red);padding:9px 14px;border-radius:6px;box-shadow:0 10px 24px rgba(0,0,0,.4);transition:all .25s var(--ease-out);white-space:nowrap;z-index:9}
+  border:1px solid var(--red);padding:9px 14px;border-radius:6px;box-shadow:0 10px 24px rgba(0,0,0,.4);transition:all .25s var(--ease-out);white-space:nowrap;z-index:9}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* ===== PC window ===== */
@@ -113,7 +114,7 @@ button:not(:disabled):active{transform:scale(.95);transition-duration:.06s}
   animation:rise .45s var(--ease-out) both}
 .col:nth-child(2){animation-delay:.06s}
 .col-h{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
-.col-h h3{margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
+.col-h h3{white-space:nowrap;margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
 .col-h h3 svg{width:16px;height:16px;color:var(--red)}
 .cnt{background:var(--panel);border-radius:10px;padding:0 7px;font-size:11px;color:var(--muted)}
 .col-h .sp{margin-left:auto;display:flex;gap:6px}
@@ -194,12 +195,13 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
   <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M12 3v18"/></symbol>
   <symbol id="i-pc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
   <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v7h-4M14 18v3"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
 </svg>
 
 <div class="pv-bar">
-  <b>M-Sync · Preview layout</b>
+  <b>MSync · Preview layout</b>
   <button class="pv-tab on" data-v="pc">PC Windows</button>
   <button class="pv-tab" data-v="outer">Z Fold 7 · màn ngoài</button>
   <button class="pv-tab" data-v="inner">Z Fold 7 · màn trong</button>
@@ -212,7 +214,7 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
   <header class="top">
     <div class="brand">
       <svg class="brand-icon"><use href="#logo"/></svg>
-      <div class="brand-name"><span><span class="m">M</span><span class="a">-Sync</span></span><span class="latest-badge">latest</span></div>
+      <div class="brand-name"><span><span class="m">M</span><span class="a">Sync</span></span><span class="latest-badge">latest</span></div>
     </div>
     <div class="conn"><i></i>Z Fold 7 của Mondiro · đã kết nối</div>
     <div class="tools">
@@ -242,7 +244,7 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
       </div>
       <div class="card">
         <h5>Lưu file nhận về</h5>
-        <div class="row"><span class="path" title="C:\Users\Mondiro\Downloads\M-Sync">Downloads\M-Sync</span><button class="btn" style="padding:5px 8px" title="Đổi thư mục"><svg><use href="#i-folder"/></svg></button></div>
+        <div class="row"><span class="path" title="C:\Users\Mondiro\Downloads\MSync">Downloads\MSync</span><button class="btn" style="padding:5px 8px" title="Đổi thư mục"><svg><use href="#i-folder"/></svg></button></div>
       </div>
       <div class="card">
         <div class="row"><span>Tự xóa file quá 24 giờ</span><span class="sw"></span></div>
@@ -253,7 +255,7 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
       <!-- Gửi đi -->
       <section class="col">
         <div class="col-h"><h3><svg><use href="#i-up"/></svg>Gửi sang điện thoại</h3><span class="cnt" id="sendCnt">2</span>
-          <div class="sp"><button class="btn" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg>Chọn file</button></div></div>
+          <div class="sp"><button class="btn" id="pasteText" title="Gửi chữ / link đang copy (Ctrl+Shift+V)"><svg><use href="#i-text"/></svg>Dán chữ</button><button class="btn" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg>Chọn file</button></div></div>
         <div class="drop" id="drop"><b>Kéo thả file vào đây</b>hoặc <kbd>Ctrl</kbd>+<kbd>V</kbd> để dán file / ảnh đã copy</div>
         <div class="list" id="sendList">
           <div class="item"><div class="ft psd">PSD</div><div class="meta"><div class="nm">char_idle_v3.psd</div>
@@ -267,9 +269,10 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
 
       <!-- Nhận về -->
       <section class="col">
-        <div class="col-h"><h3><svg><use href="#i-down"/></svg>Nhận từ điện thoại</h3><span class="cnt" id="recvCnt">3</span>
+        <div class="col-h"><h3><svg><use href="#i-down"/></svg>Nhận từ điện thoại</h3><span class="cnt" id="recvCnt">4</span>
           <div class="sp"><button class="btn primary" id="takeAll" title="Lấy tất cả (Ctrl+Shift+S)">Lấy tất cả</button></div></div>
         <div class="list" id="recvList">
+          <div class="item"><div class="ft txt">LINK</div><div class="meta"><div class="nm">https://www.artstation.com/artwork/ref-forest-mood</div><div class="sub num">Link · vừa xong</div></div><button class="take" data-kind="text">Sao chép</button></div>
           <div class="item"><div class="ft img">JPG</div><div class="meta"><div class="nm">ref_pose_01.jpg</div><div class="sub num">4.2 MB · 2 phút trước</div></div><button class="take">Lấy về</button></div>
           <div class="item"><div class="ft vid">MP4</div><div class="meta"><div class="nm">screen_record_anim_test.mp4</div><div class="sub num">212 MB · 5 phút trước</div></div><button class="take">Lấy về</button></div>
           <div class="item"><div class="ft img">PNG</div><div class="meta"><div class="nm">sketch_concept_forest.png</div><div class="sub num">52 MB · 12 phút trước</div></div><button class="take">Lấy về</button></div>
@@ -296,10 +299,11 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
   </div>
   <div class="pc-card"><svg><use href="#i-pc"/></svg><div><b>PC-MONDIRO</b><span class="sub">Cùng wifi Mondiro-Office</span></div><span class="pill">Đã kết nối</span></div>
   <div class="seg" id="seg"><span class="ind"></span>
-    <button class="on" data-p="get">Lấy về (2)</button><button data-p="put">Gửi lên PC (3)</button></div>
+    <button class="on" data-p="get">Lấy về (3)</button><button data-p="put">Gửi lên PC (4)</button></div>
 
   <div class="pane on" data-pane="get">
     <div class="plist">
+      <div class="item"><div class="ft txt">TXT</div><div class="meta"><div class="nm">Ghi chú: sửa lại timing tay trái frame 12–18</div><div class="sub num">Chữ · từ PC</div></div><button class="take">Sao chép</button></div>
       <div class="item"><div class="ft psd">PSD</div><div class="meta"><div class="nm">char_idle_v3.psd</div><div class="sub num">248 MB · từ PC</div></div><button class="take">Lấy về</button></div>
       <div class="item"><div class="ft zip">ZIP</div><div class="meta"><div class="nm">spine_export_boss.zip</div><div class="sub num">96 MB · từ PC</div></div><button class="take">Lấy về</button></div>
     </div>
@@ -307,16 +311,17 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
   </div>
   <div class="pane" data-pane="put">
     <div class="plist">
+      <div class="item"><div class="ft txt">LINK</div><div class="meta"><div class="nm">https://www.artstation.com/artwork/ref-forest-mood</div><div class="sub num">Link · Chờ PC lấy</div></div><button class="x" title="Xóa"><svg><use href="#i-x"/></svg></button></div>
       <div class="item"><div class="ft img">JPG</div><div class="meta"><div class="nm">ref_pose_01.jpg</div><div class="sub num">4.2 MB · Chờ PC lấy</div></div><button class="x" title="Xóa"><svg><use href="#i-x"/></svg></button></div>
       <div class="item"><div class="ft vid">MP4</div><div class="meta"><div class="nm">screen_record_anim_test.mp4</div><div class="sub num">212 MB · Đang gửi 41%</div><div class="prog"><i style="--p:41%"></i></div></div><button class="x" title="Hủy"><svg><use href="#i-x"/></svg></button></div>
       <div class="item"><div class="ft img">PNG</div><div class="meta"><div class="nm">sketch_concept_forest.png</div><div class="sub num">52 MB · Chờ PC lấy</div></div><button class="x" title="Xóa"><svg><use href="#i-x"/></svg></button></div>
     </div>
-    <div class="pbottom"><button class="big"><svg><use href="#i-up"/></svg>Chọn file gửi lên PC</button></div>
+    <div class="pbottom"><button class="big"><svg><use href="#i-up"/></svg>Chọn file gửi lên PC</button><button class="big ghost"><svg><use href="#i-text"/></svg>Dán chữ / link</button></div>
   </div>
   <div class="pcredit"><span class="credit">Created by Mondiro</span></div>
 </div></div>
 </div>
-<p class="cap">Màn ngoài (dài, hẹp): 1 cột, tab "Lấy về / Gửi lên PC". Nút to nằm dưới cho dễ bấm bằng ngón cái.</p>
+<p class="cap">Màn ngoài (dài, hẹp): 1 cột, tab "Lấy về / Gửi lên PC". Nút to nằm dưới cho dễ bấm bằng ngón cái. Trong app khác (Thư viện, Chrome…) bấm Chia sẻ → MSync là gửi thẳng lên PC.</p>
 </div></div>
 
 <!-- ================= Phone inner ================= -->
@@ -332,8 +337,9 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
   <div class="pc-card"><svg><use href="#i-pc"/></svg><div><b>PC-MONDIRO</b><span class="sub">Cùng wifi Mondiro-Office · Hộp tạm 612 MB / 1 GB</span></div><span class="pill">Đã kết nối</span></div>
   <div class="cols2">
     <div class="pcol">
-      <div class="pcol-h"><svg><use href="#i-down"/></svg>Lấy về từ PC <span class="cnt">2</span></div>
+      <div class="pcol-h"><svg><use href="#i-down"/></svg>Lấy về từ PC <span class="cnt">3</span></div>
       <div class="plist">
+        <div class="item"><div class="ft txt">TXT</div><div class="meta"><div class="nm">Ghi chú: sửa lại timing tay trái frame 12–18</div><div class="sub num">Chữ</div></div><button class="take">Sao chép</button></div>
         <div class="item"><div class="ft psd">PSD</div><div class="meta"><div class="nm">char_idle_v3.psd</div><div class="sub num">248 MB</div></div><button class="take">Lấy về</button></div>
         <div class="item"><div class="ft zip">ZIP</div><div class="meta"><div class="nm">spine_export_boss.zip</div><div class="sub num">96 MB</div></div><button class="take">Lấy về</button></div>
       </div>
@@ -346,7 +352,7 @@ kbd{background:var(--panel);border:1px solid var(--line);border-bottom-width:2px
         <div class="item"><div class="ft vid">MP4</div><div class="meta"><div class="nm">screen_record_anim_test.mp4</div><div class="sub num">212 MB · Đang gửi 41%</div><div class="prog"><i style="--p:41%"></i></div></div><button class="x"><svg><use href="#i-x"/></svg></button></div>
         <div class="item"><div class="ft img">PNG</div><div class="meta"><div class="nm">sketch_concept_forest.png</div><div class="sub num">52 MB · Chờ PC lấy</div></div><button class="x"><svg><use href="#i-x"/></svg></button></div>
       </div>
-      <div class="pbottom"><button class="big"><svg><use href="#i-up"/></svg>Chọn file gửi lên PC</button></div>
+      <div class="pbottom" style="flex-direction:row"><button class="big" style="flex:1"><svg><use href="#i-up"/></svg>Chọn file</button><button class="big ghost" style="flex:1"><svg><use href="#i-text"/></svg>Dán chữ / link</button></div>
     </div>
   </div>
   <div class="pcredit" style="padding-top:10px"><span class="credit">Created by Mondiro</span></div>
@@ -380,7 +386,10 @@ function remove(it,list,cnt){it.classList.add('leaving');setTimeout(()=>{it.remo
 const recv=document.getElementById('recvList');
 recv.addEventListener('click',e=>{const b=e.target.closest('.take');if(!b)return;const it=b.closest('.item');
   used=Math.max(0,used-sizeOf(it));updMeter();
-  toast(document.getElementById('pcwin'),'Đã lưu vào Downloads\\M-Sync · đã xóa khỏi hộp');remove(it,recv,'recvCnt')});
+  toast(document.getElementById('pcwin'),b.dataset.kind==='text'?'Đã sao chép · đã xóa khỏi hộp':'Đã lưu vào Downloads\\MSync · đã xóa khỏi hộp');remove(it,recv,'recvCnt')});
+document.getElementById('pasteText').onclick=()=>{const d=document.createElement('div');d.className='item';d.style.animation='rise .3s var(--ease-out)';
+  d.innerHTML='<div class="ft txt">TXT</div><div class="meta"><div class="nm">Đoạn chữ vừa copy trên PC</div><div class="sub num">Chữ · Chờ điện thoại lấy</div></div><button class="x" title="Xóa khỏi hộp"><svg><use href="#i-x"/></svg></button>';
+  sendList.prepend(d);document.getElementById('sendCnt').textContent=sendList.querySelectorAll('.item').length;toast(document.getElementById('pcwin'),'Đã gửi chữ vào hộp')};
 document.getElementById('takeAll').onclick=()=>{const its=[...recv.querySelectorAll('.item')];if(!its.length)return;
   its.forEach((it,i)=>setTimeout(()=>{used=Math.max(0,used-sizeOf(it));updMeter();remove(it,recv,'recvCnt')},i*80));
   toast(document.getElementById('pcwin'),'Đã lấy '+its.length+' file · hộp đã dọn sạch')};
