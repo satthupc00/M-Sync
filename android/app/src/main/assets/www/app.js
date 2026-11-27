@@ -122,6 +122,10 @@ function render() {
   $('#tabGet').textContent = `Lấy về (${get.length})`;
   $('#tabPut').textContent = `Gửi lên PC (${put.length})`;
   $('#cntGet').textContent = get.length; $('#cntPut').textContent = put.length;
+  for (const b of document.querySelectorAll('[data-clear]')) {
+    const n = b.dataset.clear === 'toPhone' ? get.length : put.length;
+    b.hidden = !n; if (!n) disarm(b);
+  }
   $('#btnTakeAll').disabled = !get.some(i => local.downloads[i.id] == null) || conn.status !== 'connected';
 }
 
@@ -151,6 +155,18 @@ $('#listPut').addEventListener('click', (e) => {
   else if (b.dataset.act === 'remove') N.removeRemote(id);
 });
 $('#btnTakeAll').onclick = () => N.takeAll();
+// Xóa tất cả: bấm lần 1 hỏi lại, bấm lần 2 (trong 3 giây) mới xóa
+function disarm(b) { if (!b.classList.contains('armed')) return; b.classList.remove('armed'); b.querySelector('.t').textContent = 'Xóa tất cả'; clearTimeout(b._t); }
+document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => {
+  if (!b.classList.contains('armed')) {
+    const n = b.dataset.clear === 'toPhone' ? box.toPhone.length : local.uploads.length + box.toPC.filter(i => i.status === 'ready').length;
+    b.classList.add('armed'); b.querySelector('.t').textContent = `Xóa ${n} món?`;
+    b._t = setTimeout(() => disarm(b), 3000);
+    return;
+  }
+  disarm(b);
+  N.clearAll(b.dataset.clear);
+});
 $('#btnPick').onclick = () => N.pickFiles();
 $('#btnText').onclick = () => N.readClipboard();
 $('#btnSendText').onclick = () => {
@@ -284,6 +300,7 @@ function makeMock() {
       setTimeout(() => { send('local', { uploads: [], downloads: {} }); send('box', mbox); send('toast', it.kind === 'text' ? { msg: 'Đã sao chép · đã xóa khỏi hộp' } : { msg: 'Đã lưu vào Download/MSync · đã xóa khỏi hộp', label: 'Mở', uri: 'x' }); }, 600);
     },
     takeAll() { mbox.toPhone.map(i => i.id).forEach(id => this.take(id)); },
+    clearAll(dir) { if (dir === 'toPhone') mbox = { ...mbox, toPhone: [] }; else { mbox = { ...mbox, toPC: [] }; send('local', { uploads: [], downloads: {} }); } send('box', mbox); send('toast', { msg: 'Đã xóa khỏi hộp' }); },
     removeRemote(id) { mbox = { ...mbox, toPC: mbox.toPC.filter(i => i.id !== id) }; send('box', mbox); },
     cancelUpload() { send('local', { uploads: [], downloads: {} }); },
     cancelDownload() {}, pickFiles() { toast('(giả lập) mở chọn file'); }, readClipboard() { send('clip', { kind: 'text', text: 'https://example.com' }); },

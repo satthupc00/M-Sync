@@ -58,6 +58,8 @@ svg.i{width:17px;height:17px;flex:0 0 auto}
 .btn.primary:hover:not(:disabled){background:#F04447;box-shadow:0 6px 16px rgba(229,56,59,.35)}
 .btn.primary::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-120%)}
 .btn.primary:hover:not(:disabled)::after{transform:translateX(120%);transition:transform .6s ease}
+.btn.clr.armed{background:var(--selected-bg);border-color:var(--red);color:#FF7E80}
+.btn.clr.armed .t{display:inline!important}
 .btn.block{width:100%;justify-content:center}
 
 /* ---------- body ---------- */

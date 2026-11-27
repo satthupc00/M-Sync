@@ -411,6 +411,20 @@ class Engine(private val ctx: Context) {
         }
     }
 
+    /** xoá tất cả 1 phía (gửi nhầm). dir = "toPC" (mình gửi) | "toPhone" (PC gửi) */
+    fun clearAll(dir: String) {
+        if (dir == "toPC") for (u in uploads) cancelUpload(u.id)
+        else for (k in downloads.keys) downloadCancel[k] = true
+        io.execute {
+            try {
+                val (code, body) = request("POST", "/api/clear", JSONObject().put("dir", dir))
+                val n = if (code == 200) JSONObject(body).optInt("removed") else -1
+                if (n >= 0) toast(if (n > 0) "Đã xóa $n món khỏi hộp" else "Hộp đã trống") else toast("Không xóa được, PC báo lỗi $code")
+            } catch (_: Exception) { toast("Không xóa được, mất kết nối PC") }
+            refresh()
+        }
+    }
+
     // ---------- lấy về từ PC ----------
     private fun findItem(id: String): JSONObject? {
         val arr = lastBox?.optJSONArray("toPhone") ?: return null

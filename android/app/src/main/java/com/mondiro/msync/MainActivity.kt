@@ -188,6 +188,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun take(id: String) = engine.take(id)
         @JavascriptInterface fun takeAll() = engine.takeAll()
         @JavascriptInterface fun removeRemote(id: String) = engine.removeRemote(id)
+        @JavascriptInterface fun clearAll(dir: String) = engine.clearAll(dir)
         @JavascriptInterface fun cancelUpload(id: String) = engine.cancelUpload(id)
         @JavascriptInterface fun cancelDownload(id: String) = engine.cancelDownload(id)
         @JavascriptInterface fun checkUpdate() = updater.check()

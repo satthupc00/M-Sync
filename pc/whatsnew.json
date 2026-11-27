@@ -1,17 +1,9 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "date": "2026-11-27",
   "new": [
-    "Hộp tạm chuyển file giữa PC và điện thoại qua cùng wifi, tối đa 1 GB",
-    "Lấy về xong là file tự xóa khỏi hộp",
-    "Gửi chữ / link qua lại, bấm Sao chép là dùng được ngay",
-    "Gửi thẳng từ nút Chia sẻ của app khác trên điện thoại",
-    "Ghép điện thoại bằng mã QR, lần sau tự tìm thấy nhau"
+    "Nút Xóa tất cả cho từng cột, dùng khi lỡ gửi nhầm (bấm 2 lần để chắc chắn)"
   ],
-  "improved": [
-    "Hộp thoại mở / đóng mượt hơn",
-    "Màn ngoài Z Fold 7 khi xoay ngang gọn hơn, danh sách có nhiều chỗ hơn",
-    "Cửa sổ PC thu nhỏ không còn bị chữ đè lên nút"
-  ],
+  "improved": [],
   "fixed": []
 }

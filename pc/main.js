@@ -202,6 +202,7 @@ ipcMain.handle('paste', () => {
 });
 
 ipcMain.handle('remove', (_e, id) => box.remove(id));
+ipcMain.handle('clear', (_e, dir) => (dir === 'toPC' || dir === 'toPhone') ? box.clear(dir) : 0);
 
 function takeOne(id) {
   const it = box.get(id);

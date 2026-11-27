@@ -232,6 +232,13 @@ class Server extends EventEmitter {
       return this._json(s, 200, { ok: true });
     }
 
+    // xoá tất cả 1 phía: { dir: 'toPC' | 'toPhone' }
+    if (p === '/api/clear' && q.method === 'POST') {
+      const body = await this._readJson(q, 1024);
+      if (body.dir !== 'toPC' && body.dir !== 'toPhone') return this._err(s, 400, 'dir');
+      return this._json(s, 200, { removed: this.box.clear(body.dir) });
+    }
+
     // điện thoại huỷ món mình đã gửi
     if ((m = p.match(/^\/api\/item\/([0-9a-f]+)$/)) && q.method === 'DELETE') {
       const it = this.box.get(m[1]);

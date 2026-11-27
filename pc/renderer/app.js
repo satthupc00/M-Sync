@@ -109,6 +109,7 @@ function render() {
   $('#sendCnt').textContent = state.toPhone.length;
   $('#recvCnt').textContent = state.toPC.length;
   $('#btnTakeAll').disabled = !state.toPC.some(i => i.status === 'ready');
+  document.querySelectorAll('[data-clear]').forEach(b => { const n = state[b.dataset.clear].length; b.disabled = !n; if (!n) disarm(b); });
   const mb = state.used / 1024 ** 2;
   $('#usedTxt').textContent = mb < 1 && state.used ? '< 1 MB' : Math.round(mb) + ' MB';
   $('#meter').style.width = Math.min(100, state.used / state.limit * 100) + '%';
@@ -157,6 +158,20 @@ $('#recvList').addEventListener('click', async (e) => {
   else if (r && r.kind === 'file') toast('Đã lưu vào ' + state.saveDir.split(/[\\/]/).pop() + ' · đã xóa khỏi hộp', 'Xem file', () => api.showFile(r.path));
   else { b.disabled = false; toast('Không lấy được file: ' + ((r && r.error) || 'lỗi')); }
 });
+// Xóa tất cả: bấm lần 1 để hỏi lại, bấm lần 2 (trong 3 giây) mới xóa
+function disarm(b) { if (!b.classList.contains('armed')) return; b.classList.remove('armed'); b.querySelector('.t').textContent = 'Xóa tất cả'; clearTimeout(b._t); }
+document.querySelectorAll('[data-clear]').forEach(b => b.onclick = async () => {
+  if (!b.classList.contains('armed')) {
+    b.classList.add('armed');
+    b.querySelector('.t').textContent = `Xóa ${state[b.dataset.clear].length} món?`;
+    b._t = setTimeout(() => disarm(b), 3000);
+    return;
+  }
+  disarm(b);
+  const n = await api.clear(b.dataset.clear);
+  if (n) toast(`Đã xóa ${n} món khỏi hộp`);
+});
+
 $('#btnTakeAll').onclick = async () => {
   const r = await api.takeAll();
   const parts = [];

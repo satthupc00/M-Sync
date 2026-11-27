@@ -163,6 +163,18 @@ class Box extends EventEmitter {
     return true;
   }
 
+  // xoá hết 1 phía (gửi nhầm)
+  clear(dir) {
+    let n = 0;
+    for (const it of [...this.items.values()]) {
+      if (it.dir !== dir) continue;
+      if (it._stream) { try { it._stream.destroy(); } catch {} }
+      this.items.delete(it.id); this._unlinkOwned(it); n++;
+    }
+    if (n) this.changed();
+    return n;
+  }
+
   // PC lấy 1 file điện thoại gửi: chuyển vào thư mục lưu, rồi xoá khỏi hộp
   takeFile(id, saveDir) {
     const it = this.items.get(id);

@@ -18,6 +18,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></symbol>
 </svg>
@@ -63,6 +64,7 @@
       <section class="col">
         <div class="col-h"><h3><svg><use href="#i-up"/></svg><span class="ttl">Gửi sang điện thoại</span></h3><span class="cnt" id="sendCnt">0</span>
           <div class="sp">
+            <button class="btn clr" data-clear="toPhone" title="Xóa tất cả (gửi nhầm)" aria-label="Xóa tất cả"><svg><use href="#i-trash"/></svg><span class="t">Xóa tất cả</span></button>
             <button class="btn" id="btnPaste" title="Gửi chữ / link / ảnh đang copy (Ctrl+V)"><svg><use href="#i-text"/></svg><span class="t">Dán chữ</span></button>
             <button class="btn" id="btnPick" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg><span class="t">Chọn file</span></button>
           </div></div>
@@ -71,7 +73,7 @@
       </section>
       <section class="col">
         <div class="col-h"><h3><svg><use href="#i-down"/></svg><span class="ttl">Nhận từ điện thoại</span></h3><span class="cnt" id="recvCnt">0</span>
-          <div class="sp"><button class="btn primary" id="btnTakeAll" title="Lấy tất cả (Ctrl+Shift+S)">Lấy tất cả</button></div></div>
+          <div class="sp"><button class="btn clr" data-clear="toPC" title="Xóa tất cả (gửi nhầm)" aria-label="Xóa tất cả"><svg><use href="#i-trash"/></svg><span class="t">Xóa tất cả</span></button><button class="btn primary" id="btnTakeAll" title="Lấy tất cả (Ctrl+Shift+S)">Lấy tất cả</button></div></div>
         <div class="list" id="recvList"></div>
       </section>
     </main>

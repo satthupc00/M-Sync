@@ -64,7 +64,13 @@ button:disabled{opacity:.45}
 
 .panes{flex:1;min-height:0;display:flex}
 .pane{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
-.pcol-h{display:none}
+/* thanh trên mỗi danh sách: chỉ có nút Xóa tất cả ở màn ngoài */
+.pcol-h{display:flex;align-items:center;justify-content:flex-end;padding:8px 14px 0;gap:8px}
+.pcol-h .pt{display:none}
+.clr{border:1px solid var(--line);background:none;color:var(--muted);border-radius:10px;height:40px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-left:auto}
+.clr svg{width:16px;height:16px}
+.clr.armed{background:var(--selected-bg);border-color:var(--red);color:#FF7E80}
+.clr[hidden]{display:none!important}
 .plist{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
 .pbottom{padding:10px 14px 4px;display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
 
@@ -75,14 +81,16 @@ button:disabled{opacity:.45}
   .pane{display:flex!important;background:var(--panel);border-radius:16px;overflow:hidden;animation:rise .45s var(--ease-out) both}
   .pane+.pane{animation-delay:.06s}
   .pane .item{background:var(--chrome)}
-  .pcol-h{display:flex;align-items:center;gap:8px;padding:14px 14px 2px;font-weight:700;font-size:15px}
-  .pcol-h svg{width:18px;height:18px;color:var(--red)}
+  .pcol-h{padding:10px 10px 2px 14px;font-weight:700;font-size:15px}
+  .pcol-h .pt{display:flex;align-items:center;gap:8px}
+  .pcol-h .pt svg{width:18px;height:18px;color:var(--red)}
   .pbottom.row2{flex-direction:row}
   .pbottom.row2 .big{flex:1}
   .plist{padding:10px 12px}
+  .pane .clr{background:var(--chrome)}
   .pbottom{padding:8px 12px 12px}
 }
-@media (max-width:599px){ .pane:not(.on){display:none} }
+@media (max-width:599px){ .pane:not(.on){display:none} .pcol-h:has(.clr[hidden]){display:none} }
 .cnt{background:var(--chrome);border-radius:10px;padding:0 8px;font-size:11.5px;color:var(--muted);font-weight:600}
 
 .item{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;background:var(--panel);min-height:62px;flex:0 0 auto}

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('msync', {
   addText: (t) => ipcRenderer.invoke('add-text', t),
   paste: () => ipcRenderer.invoke('paste'),
   remove: (id) => ipcRenderer.invoke('remove', id),
+  clear: (dir) => ipcRenderer.invoke('clear', dir),
   take: (id) => ipcRenderer.invoke('take', id),
   takeAll: () => ipcRenderer.invoke('take-all'),
   openSaveDir: () => ipcRenderer.invoke('open-save-dir'),
