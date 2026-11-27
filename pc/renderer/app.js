@@ -1,0 +1,308 @@
+/* MSync PC - giao diện */
+const api = window.msync;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let state = { toPhone: [], toPC: [], used: 0, limit: 1024 ** 3, devices: [], saveDir: '', net: {} };
+let info = { version: '' };
+
+// ---------- tiện ích ----------
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024 ** 2) return (b / 1024).toFixed(b < 10240 ? 1 : 0) + ' KB';
+  if (b < 1024 ** 3) return (b / 1024 ** 2).toFixed(b < 10 * 1024 ** 2 ? 1 : 0) + ' MB';
+  return (b / 1024 ** 3).toFixed(2) + ' GB';
+}
+function ago(t) {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 45) return 'vừa xong';
+  if (s < 3600) return Math.round(s / 60) + ' phút trước';
+  if (s < 86400) return Math.round(s / 3600) + ' giờ trước';
+  return Math.round(s / 86400) + ' ngày trước';
+}
+const EXT = {
+  img: 'jpg jpeg png gif webp bmp heic heif tif tiff svg avif',
+  vid: 'mp4 mov mkv avi webm m4v 3gp',
+  zip: 'zip rar 7z tar gz',
+  psd: 'psd ai kra clip spine skel atlas fbx blend max ma mb obj'
+};
+function ftOf(it) {
+  if (it.kind === 'text') return { cls: 'txt', label: /^https?:\/\/\S+$/i.test((it.text || '').trim()) ? 'LINK' : 'TXT' };
+  const ext = (it.name.includes('.') ? it.name.split('.').pop() : '').toLowerCase();
+  let cls = 'doc';
+  for (const [k, v] of Object.entries(EXT)) if (v.split(' ').includes(ext)) cls = k;
+  return { cls, label: (ext || 'FILE').toUpperCase().slice(0, 4) };
+}
+
+// ---------- toast ----------
+let toastT;
+function toast(msg, actionLabel, action) {
+  const t = $('#toast'), b = t.querySelector('button');
+  t.querySelector('span').textContent = msg;
+  b.hidden = !actionLabel;
+  if (actionLabel) { b.textContent = actionLabel; b.onclick = () => { action(); t.classList.remove('show'); }; }
+  t.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('show'), actionLabel ? 4500 : 2400);
+}
+
+// ---------- danh sách có animation vào / ra ----------
+function renderList(container, items, build, emptyHtml) {
+  const existing = new Map();
+  for (const el of container.querySelectorAll(':scope > .item')) existing.set(el.dataset.id, el);
+  const ids = new Set(items.map(i => i.id));
+  for (const [id, el] of existing) {
+    if (!ids.has(id) && !el.classList.contains('leaving')) {
+      el.classList.add('leaving');
+      setTimeout(() => el.remove(), 380);
+    }
+  }
+  let prev = null;
+  for (const it of items) {
+    let el = existing.get(it.id);
+    const html = build(it);
+    if (!el || el.classList.contains('leaving')) {
+      el = document.createElement('div');
+      el.className = 'item enter'; el.dataset.id = it.id;
+      el.innerHTML = html; el._html = html;
+      setTimeout(() => el.classList.remove('enter'), 320);
+    } else if (el._html !== html) {
+      el.innerHTML = html; el._html = html;
+    }
+    const want = prev ? prev.nextSibling : container.querySelector(':scope > .item, :scope > .empty');
+    if (want !== el) container.insertBefore(el, prev ? prev.nextSibling : container.firstChild);
+    prev = el;
+  }
+  const emp = container.querySelector(':scope > .empty');
+  if (!items.length && !emp && emptyHtml) {
+    const d = document.createElement('div'); d.className = 'empty'; d.innerHTML = emptyHtml; container.appendChild(d);
+  } else if (items.length && emp) emp.remove();
+}
+
+function buildSend(it) {
+  const ft = ftOf(it);
+  let sub;
+  if (it.status === 'sending') sub = `${fmtSize(it.size)} · Điện thoại đang lấy… ${Math.round(it.progress * 100)}%`;
+  else sub = `${it.kind === 'text' ? (ft.label === 'LINK' ? 'Link' : 'Chữ') : fmtSize(it.size)} · Chờ điện thoại lấy`;
+  return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm" title="${esc(it.kind === 'text' ? it.text.slice(0, 500) : it.name)}">${esc(it.name)}</div>
+    <div class="sub num">${esc(sub)}</div>${it.status === 'sending' ? `<div class="prog"><i style="width:${(it.progress * 100).toFixed(1)}%"></i></div>` : ''}</div>
+    <button class="x" data-act="remove" title="${it.status === 'sending' ? 'Hủy' : 'Xóa khỏi hộp'}"><svg><use href="#i-x"/></svg></button>`;
+}
+
+function buildRecv(it) {
+  const ft = ftOf(it);
+  if (it.status === 'uploading') {
+    return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm">${esc(it.name)}</div>
+      <div class="sub num">${fmtSize(it.size)} · Đang nhận… ${Math.round(it.progress * 100)}%</div><div class="prog"><i style="width:${(it.progress * 100).toFixed(1)}%"></i></div></div>
+      <button class="x" data-act="remove" title="Hủy"><svg><use href="#i-x"/></svg></button>`;
+  }
+  const kindTxt = it.kind === 'text' ? (ft.label === 'LINK' ? 'Link' : 'Chữ') : fmtSize(it.size);
+  return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm" title="${esc(it.kind === 'text' ? it.text.slice(0, 500) : it.name)}">${esc(it.name)}</div>
+    <div class="sub num">${kindTxt} · ${ago(it.created)}</div></div>
+    <button class="take" data-act="take">${it.kind === 'text' ? 'Sao chép' : 'Lấy về'}</button>`;
+}
+
+const ICON_PHONE = '<svg><use href="#i-phone"/></svg>';
+function render() {
+  renderList($('#sendList'), state.toPhone, buildSend, '');
+  renderList($('#recvList'), state.toPC, buildRecv, '<h4>Hộp trống</h4>File và chữ điện thoại gửi lên sẽ hiện ở đây');
+  $('#sendCnt').textContent = state.toPhone.length;
+  $('#recvCnt').textContent = state.toPC.length;
+  $('#btnTakeAll').disabled = !state.toPC.some(i => i.status === 'ready');
+  const mb = state.used / 1024 ** 2;
+  $('#usedTxt').textContent = mb < 1 && state.used ? '< 1 MB' : Math.round(mb) + ' MB';
+  $('#meter').style.width = Math.min(100, state.used / state.limit * 100) + '%';
+  const sp = $('#savePath');
+  const short = state.saveDir.split(/[\\/]/).slice(-2).join('\\');
+  sp.textContent = short; sp.title = state.saveDir + '\n(bấm để mở thư mục)';
+
+  // thiết bị
+  const devs = state.devices || [];
+  const on = devs.filter(d => d.online);
+  $('#devList').innerHTML = devs.length ? devs.map(d => `<div class="dev ${d.online ? 'on' : ''}">${ICON_PHONE}<div class="meta"><b>${esc(d.name)}</b>
+      <small><i></i>${d.online ? 'Đã kết nối' + (d.ip ? ' · ' + esc(d.ip) : '') : 'Chưa kết nối'}</small></div></div>`).join('')
+    : '<div class="nodev">Chưa ghép điện thoại nào. Bấm nút dưới, rồi dùng app MSync trên điện thoại quét mã QR.</div>';
+  const conn = $('#conn');
+  conn.classList.toggle('on', on.length > 0);
+  $('#connTxt').textContent = on.length ? `${on.map(d => d.name).join(', ')} · đã kết nối` : (devs.length ? 'Điện thoại chưa kết nối' : 'Chưa ghép điện thoại');
+  const dot = $('#dot');
+  dot.classList.toggle('synced', on.length > 0);
+  dot.title = on.length ? 'Đã kết nối với ' + on.map(d => d.name).join(', ') : 'Chưa có điện thoại kết nối';
+  $('#wifiTxt').textContent = 'Wifi: ' + (state.net.wifi || 'mạng dây / không rõ');
+  $('#ipTxt').textContent = (state.net.ips || []).length ? 'PC: ' + state.net.ips[0] + (state.net.port ? ':' + state.net.port : '') : 'Không có mạng';
+  if (!$('#mSettings').hidden) renderSetDevs();
+}
+// cập nhật "x phút trước"
+setInterval(() => renderList($('#recvList'), state.toPC, buildRecv, '<h4>Hộp trống</h4>File và chữ điện thoại gửi lên sẽ hiện ở đây'), 30000);
+
+// ---------- thao tác ----------
+async function addResult(r) {
+  if (!r) return;
+  if (r.full) toast('Hộp tạm chỉ chứa tối đa 1 GB. Xóa bớt hoặc chờ điện thoại lấy.');
+  else if (r.added) toast(r.added === 1 ? 'Đã cho vào hộp' : `Đã cho ${r.added} file vào hộp`);
+  else if (r.skipped) toast('Không gửi được thư mục, chỉ gửi được file');
+}
+
+$('#sendList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  api.remove(b.closest('.item').dataset.id);
+});
+$('#recvList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const id = b.closest('.item').dataset.id;
+  if (b.dataset.act === 'remove') return api.remove(id);
+  b.disabled = true;
+  const r = await api.take(id);
+  if (r && r.kind === 'text') toast('Đã sao chép · đã xóa khỏi hộp');
+  else if (r && r.kind === 'file') toast('Đã lưu vào ' + state.saveDir.split(/[\\/]/).pop() + ' · đã xóa khỏi hộp', 'Xem file', () => api.showFile(r.path));
+  else { b.disabled = false; toast('Không lấy được file: ' + ((r && r.error) || 'lỗi')); }
+});
+$('#btnTakeAll').onclick = async () => {
+  const r = await api.takeAll();
+  const parts = [];
+  if (r.files) parts.push(`${r.files} file`);
+  if (r.texts) parts.push(`${r.texts} đoạn chữ (đã sao chép)`);
+  if (parts.length) toast('Đã lấy ' + parts.join(' + ') + ' · hộp đã dọn', r.files ? 'Mở thư mục' : null, () => api.openSaveDir());
+  if (r.error) toast('Có file không lấy được: ' + r.error);
+};
+$('#btnPick').onclick = async () => addResult(await api.pickFiles());
+async function doPaste() {
+  const r = await api.paste();
+  if (r.kind === 'none') toast('Clipboard đang trống');
+  else if (r.kind === 'text') toast('Đã gửi chữ vào hộp');
+  else if (r.kind === 'image') toast('Đã gửi ảnh vào hộp');
+  else if (r.kind === 'file') addResult(r);
+  else toast(r.full ? 'Hộp tạm chỉ chứa tối đa 1 GB' : 'Không dán được');
+}
+$('#btnPaste').onclick = doPaste;
+$('#savePath').onclick = () => api.openSaveDir();
+$('#btnFolder').onclick = async () => { await api.pickSaveDir(); };
+$('#btnPair').onclick = openPair;
+
+// ---------- kéo thả ----------
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('#dropAll').classList.add('on'); $('#drop').classList.add('over'); });
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) { $('#dropAll').classList.remove('on'); $('#drop').classList.remove('over'); } });
+window.addEventListener('drop', async (e) => {
+  e.preventDefault(); dragDepth = 0;
+  $('#dropAll').classList.remove('on'); $('#drop').classList.remove('over');
+  const paths = [...(e.dataTransfer?.files || [])].map(f => api.pathForFile(f)).filter(Boolean);
+  if (paths.length) addResult(await api.addPaths(paths));
+  else {
+    const t = e.dataTransfer?.getData('text/plain');
+    if (t) { await api.addText(t); toast('Đã gửi chữ vào hộp'); }
+  }
+});
+
+// ---------- phím tắt ----------
+window.addEventListener('keydown', (e) => {
+  const inInput = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') && document.activeElement.type !== 'checkbox';
+  if (e.key === 'Escape') { const m = [...document.querySelectorAll('.scrim')].reverse().find(x => !x.hidden); if (m) closeModal(m); return; }
+  if (!e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'v' && !inInput && !e.shiftKey) { e.preventDefault(); doPaste(); }
+  else if (k === 'v' && e.shiftKey) { e.preventDefault(); doPaste(); }
+  else if (k === 'o') { e.preventDefault(); $('#btnPick').click(); }
+  else if (k === 's' && e.shiftKey) { e.preventDefault(); $('#btnTakeAll').click(); }
+  else if (k === ',') { e.preventDefault(); openSettings(); }
+});
+
+// ---------- modal ----------
+function openModal(m) { m.hidden = false; const f = m.querySelector('button,input'); f && f.focus({ preventScroll: true }); }
+function closeModal(m) { m.hidden = true; if (m.id === 'mPair') api.pairStop(); }
+document.querySelectorAll('.scrim').forEach(m => {
+  m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(m); });
+  m.querySelector('[data-close]').onclick = () => closeModal(m);
+});
+
+async function openPair() {
+  const body = $('#pairBody');
+  body.innerHTML = '<div class="waiting"><i></i>Đang tạo mã…</div>';
+  openModal($('#mPair'));
+  const p = await api.pairStart();
+  const ips = p.ips.length ? p.ips : ['(không tìm thấy mạng)'];
+  body.innerHTML = `
+    <div class="qrbox"><img src="${p.qr}" alt="Mã QR ghép điện thoại">
+      <ol class="steps"><li>Mở app <b>MSync</b> trên điện thoại</li><li>Bấm <b>Quét mã QR</b> và hướng camera vào mã này</li><li>Xong! Lần sau 2 máy tự tìm thấy nhau</li></ol></div>
+    <div><div class="muted" style="font-size:12px;margin-bottom:2px">Hoặc nhập tay trên điện thoại:</div>
+      <div class="row"><span class="code">${p.code}</span><span class="addr num">${esc(ips[0])}${p.port !== 47800 ? ':' + p.port : ''}</span></div>
+      ${ips.length > 1 ? `<div class="addr">Địa chỉ khác: ${ips.slice(1).map(esc).join(', ')}</div>` : ''}</div>
+    <div class="waiting"><i></i>Đang chờ điện thoại… Mã dùng được trong 10 phút</div>`;
+}
+api.onPaired((d) => {
+  if ($('#mPair').hidden) { toast('Đã ghép ' + d.name); return; }
+  $('#pairBody').innerHTML = `<div class="okmsg"><div class="big"><svg><use href="#i-check"/></svg></div><b style="font-size:15px">Đã ghép ${esc(d.name)}</b><span class="muted">Giờ có thể gửi file qua lại rồi</span></div>`;
+  setTimeout(() => { if (!$('#mPair').hidden) closeModal($('#mPair')); }, 1800);
+});
+
+function renderSetDevs() {
+  const devs = state.devices || [];
+  $('#setDevs').innerHTML = devs.length ? devs.map(d => `<div class="setrow"><span>${esc(d.name)} <small>${d.online ? 'Đã kết nối' : 'Chưa kết nối'}</small></span>
+    <button class="btn" data-unpair="${esc(d.id)}">Bỏ ghép</button></div>`).join('') : '<div class="muted" style="font-size:12px">Chưa có thiết bị nào</div>';
+}
+$('#setDevs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-unpair]'); if (!b) return;
+  if (b.dataset.confirm) { api.unpair(b.dataset.unpair); toast('Đã bỏ ghép'); }
+  else { b.dataset.confirm = '1'; b.textContent = 'Bấm lần nữa để bỏ'; b.style.borderColor = 'var(--red)'; }
+});
+
+async function openSettings() {
+  const s = await api.getSettings();
+  $('#swLogin').checked = s.openAtLogin; $('#swTray').checked = s.closeToTray; $('#swClean2').checked = s.autoClean;
+  $('#verTxt').textContent = 'v' + info.version;
+  renderSetDevs();
+  openModal($('#mSettings'));
+}
+$('#btnSettings').onclick = openSettings;
+$('#swLogin').onchange = (e) => api.setSetting('openAtLogin', e.target.checked);
+$('#swTray').onchange = (e) => api.setSetting('closeToTray', e.target.checked);
+function syncClean(v) { $('#swClean').checked = v; $('#swClean2').checked = v; api.setSetting('autoClean', v); }
+$('#swClean').onchange = (e) => syncClean(e.target.checked);
+$('#swClean2').onchange = (e) => syncClean(e.target.checked);
+
+$('#btnWhatsNew').onclick = async () => {
+  const w = await api.whatsnew();
+  const d = w && w.date ? w.date.split('-').reverse().join('/') : '';
+  const sec = (title, arr) => arr && arr.length ? `<h6>${title}</h6><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const upd = (lastUpd.state === 'available' || lastUpd.state === 'ready') ? `<div class="row" style="margin-top:12px"><span class="muted">Có bản mới v${esc(lastUpd.version)}</span><button class="btn primary" id="wnUpd">Cập nhật</button></div>` : '';
+  $('#wnBody').innerHTML = w ? `<div class="wn-ver num">v${esc(w.version)} · ${d}</div>${sec('Mới', w.new)}${sec('Cải thiện', w.improved)}${sec('Sửa lỗi', w.fixed)}${upd}` : 'Không có thông tin';
+  const wu = $('#wnUpd'); if (wu) wu.onclick = () => api.updateInstall();
+  openModal($('#mWhatsNew'));
+};
+
+// ---------- cập nhật ----------
+let lastUpd = { state: 'idle' }, manualCheck = false;
+function renderUpd(u) {
+  lastUpd = u;
+  const b = $('#btnUpd'), pill = $('#updPill');
+  b.classList.remove('checking', 'latest-ok', 'avail', 'err');
+  $('#latestBadge').hidden = u.state !== 'latest';
+  pill.hidden = !['available', 'downloading', 'ready'].includes(u.state);
+  switch (u.state) {
+    case 'checking': b.classList.add('checking'); b.title = 'Kiểm tra cập nhật · Đang kiểm tra…'; break;
+    case 'latest': b.classList.add('latest-ok'); b.title = 'Kiểm tra cập nhật · Đã là bản mới nhất'; if (manualCheck) toast('Đang dùng bản mới nhất'); break;
+    case 'available': b.classList.add('avail'); b.title = `Kiểm tra cập nhật · Có bản mới v${u.version}`; pill.textContent = `Có bản mới v${u.version} · Cập nhật`; pill.disabled = false; break;
+    case 'downloading': b.classList.add('checking'); pill.textContent = `Đang tải bản mới… ${u.percent || 0}%`; pill.disabled = true; break;
+    case 'ready': pill.textContent = 'Cài bản mới và mở lại'; pill.disabled = false; break;
+    case 'error': b.classList.add('err'); b.title = 'Kiểm tra cập nhật · Không kiểm tra được'; if (manualCheck) toast('Không kiểm tra được bản cập nhật. Thử lại sau.'); break;
+  }
+  if (u.state !== 'checking') manualCheck = false;
+}
+api.onUpdate(renderUpd);
+const checkUpd = () => { manualCheck = true; api.updateCheck(); };
+$('#btnUpd').onclick = checkUpd;
+$('#btnUpd2').onclick = checkUpd;
+$('#updPill').onclick = () => api.updateInstall();
+
+// ---------- khởi động ----------
+api.onState((s) => { state = s; render(); });
+api.onToast((m) => toast(m));
+(async () => {
+  info = await api.info();
+  state = await api.state(); render();
+  const s = await api.getSettings(); $('#swClean').checked = s.autoClean;
+  const u = await api.updateState(); if (u && u.state !== 'idle') renderUpd(u);
+  if (info.isDev) renderUpd({ state: 'latest' });
+})();

@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "date": "2026-11-27",
+  "new": [
+    "Hộp tạm chuyển file giữa PC và điện thoại qua cùng wifi, tối đa 1 GB",
+    "Lấy về xong là file tự xóa khỏi hộp",
+    "Gửi chữ / link qua lại, bấm Sao chép là dùng được ngay",
+    "Ghép điện thoại bằng mã QR, lần sau tự tìm thấy nhau",
+    "Tự xóa món để quá 24 giờ, chạy ẩn dưới khay hệ thống"
+  ],
+  "improved": [],
+  "fixed": []
+}
