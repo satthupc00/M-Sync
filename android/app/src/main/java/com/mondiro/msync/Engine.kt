@@ -415,6 +415,8 @@ class Engine(private val ctx: Context) {
                 val arr = JSONArray()
                 for (f in up.files) arr.put(JSONObject().put("path", f.path).put("size", f.size))
                 val (code, body) = request("POST", "/api/folder", JSONObject().put("name", up.name).put("files", arr), readTimeout = 30000)
+                // PC chạy bản cũ (chưa có tính năng nhận thư mục)
+                if (code == 404) throw Exception("MSync trên PC là bản cũ, chưa nhận được thư mục. Trên PC bấm nút cập nhật (mũi tên xoay) rồi gửi lại.")
                 if (code != 200) throw Exception(errMsg(code, body))
                 up.remoteId = JSONObject(body).getString("id")
                 var done = 0L
@@ -459,6 +461,7 @@ class Engine(private val ctx: Context) {
         return when {
             e == "full" || code == 413 -> "Hộp tạm đầy (tối đa 1 GB)"
             code == 401 -> "PC đã bỏ ghép"
+            e == "nofolder" -> "PC đã hủy thư mục này"
             else -> "PC báo lỗi $code"
         }
     }

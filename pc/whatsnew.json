@@ -1,11 +1,9 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "date": "2026-11-28",
-  "new": [
-    "Gửi cả thư mục: PC kéo thả hoặc bấm nút Thư mục, điện thoại bấm Thư mục để chọn",
-    "Điện thoại duyệt được bên trong thư mục PC gửi: mở thư mục con, lấy từng file hoặc lấy cả thư mục",
-    "Thư mục lấy về giữ nguyên cấu trúc thư mục con"
+  "new": [],
+  "improved": [
+    "Khi MSync trên PC là bản cũ, điện thoại báo rõ cần cập nhật PC thay vì báo lỗi 404"
   ],
-  "improved": [],
   "fixed": []
 }
