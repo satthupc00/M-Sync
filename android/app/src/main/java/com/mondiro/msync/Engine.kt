@@ -38,8 +38,51 @@ class Engine(private val ctx: Context) {
     private val downloadQ = Executors.newSingleThreadExecutor()
 
     @Volatile var status = "unpaired"; private set
-    @Volatile private var host: String = prefs.getString("host", "") ?: ""
-    @Volatile private var port: Int = prefs.getInt("port", 47800)
+    // ---------- danh sách PC đã ghép (nhà, công ty…) ----------
+    class Pc(val pcId: String, var name: String, var token: String, var deviceId: String,
+             var host: String, var port: Int, var hosts: String) {
+        fun json(): JSONObject = JSONObject().put("pcId", pcId).put("name", name).put("token", token).put("deviceId", deviceId)
+            .put("host", host).put("port", port).put("hosts", hosts)
+        companion object {
+            fun from(o: JSONObject) = Pc(o.optString("pcId"), o.optString("name"), o.optString("token"), o.optString("deviceId"),
+                o.optString("host"), o.optInt("port", 47800), o.optString("hosts"))
+        }
+    }
+    private val pcs = CopyOnWriteArrayList<Pc>()
+    @Volatile private var currentId: String = ""
+    @Volatile private var host: String = ""
+    @Volatile private var port: Int = 47800
+
+    private fun loadPcs() {
+        val raw = prefs.getString("pcs", null)
+        if (raw != null) {
+            try { val a = JSONArray(raw); for (i in 0 until a.length()) pcs.add(Pc.from(a.getJSONObject(i))) } catch (_: Exception) {}
+        } else if (!prefs.getString("token", "").isNullOrEmpty()) {
+            // chuyển từ bản cũ (chỉ nhớ 1 PC)
+            pcs.add(Pc(prefs.getString("pcId", "") ?: "", prefs.getString("pcName", "") ?: "PC", prefs.getString("token", "") ?: "",
+                prefs.getString("deviceId", "") ?: "", prefs.getString("host", "") ?: "", prefs.getInt("port", 47800), prefs.getString("hosts", "") ?: ""))
+        }
+        currentId = prefs.getString("current", null) ?: pcs.firstOrNull()?.pcId ?: ""
+        cur()?.let { host = it.host; port = it.port }
+        savePcs()
+    }
+
+    private fun savePcs() {
+        val a = JSONArray(); for (p in pcs) a.put(p.json())
+        prefs.edit().putString("pcs", a.toString()).putString("current", currentId)
+            .remove("token").remove("pcId").remove("pcName").remove("host").remove("hosts").remove("port").remove("deviceId").apply()
+    }
+
+    private fun cur(): Pc? = pcs.firstOrNull { it.pcId == currentId } ?: pcs.firstOrNull()
+
+    // đã tìm thấy PC p ở địa chỉ h:pt -> dùng PC này
+    private fun choose(p: Pc, h: String, pt: Int) {
+        val switched = p.pcId != currentId
+        p.host = h; p.port = pt
+        currentId = p.pcId; host = h; port = pt
+        savePcs()
+        if (switched) { rev = 0; lastBox = null; emit("conn", connJson()) }
+    }
     @Volatile var lastBox: JSONObject? = null; private set
     private var rev = 0L
 
@@ -58,11 +101,11 @@ class Engine(private val ctx: Context) {
     private val downloads = ConcurrentHashMap<String, Float>() // itemId -> tiến độ (-1 = chờ)
     private val downloadCancel = ConcurrentHashMap<String, Boolean>()
 
-    val token: String get() = prefs.getString("token", "") ?: ""
-    val pcName: String get() = prefs.getString("pcName", "") ?: ""
-    val paired: Boolean get() = token.isNotEmpty()
+    val token: String get() = cur()?.token ?: ""
+    val pcName: String get() = cur()?.name ?: ""
+    val paired: Boolean get() = pcs.isNotEmpty()
 
-    init { if (paired) status = "searching" }
+    init { loadPcs(); if (paired) status = "searching" }
 
     fun busy(): Boolean = uploads.isNotEmpty() || downloads.isNotEmpty()
 
@@ -104,7 +147,8 @@ class Engine(private val ctx: Context) {
                 lastBox = j
                 fails = 0
                 setStatus("connected")
-                if (j.optString("pcName").isNotEmpty() && j.optString("pcName") != pcName) prefs.edit().putString("pcName", j.optString("pcName")).apply()
+                val nm = j.optString("pcName")
+                cur()?.let { c -> if (nm.isNotEmpty() && nm != c.name) { c.name = nm; savePcs(); emit("conn", connJson()) } }
                 emit("box", j)
             } catch (e: InterruptedException) {
                 // bị đánh thức để làm mới
@@ -120,10 +164,14 @@ class Engine(private val ctx: Context) {
     fun refresh() { rev = 0; loopThread?.interrupt() }
 
     private fun onUnauthorized() {
-        prefs.edit().remove("token").apply()
-        rev = 0; lastBox = null
-        setStatus("unpaired")
-        toast("PC đã bỏ ghép điện thoại này. Quét mã QR để ghép lại.")
+        val c = cur() ?: return
+        pcs.remove(c)
+        currentId = pcs.firstOrNull()?.pcId ?: ""
+        host = ""; rev = 0; lastBox = null
+        savePcs()
+        setStatus(if (paired) "searching" else "unpaired")
+        emit("conn", connJson())
+        toast("${c.name} đã bỏ ghép điện thoại này. Quét mã QR để ghép lại.")
     }
 
     private fun setStatus(s: String) {
@@ -132,17 +180,26 @@ class Engine(private val ctx: Context) {
         emit("conn", connJson())
     }
 
-    fun connJson(): JSONObject = JSONObject().put("status", status).put("pcName", pcName).put("host", host)
+    fun connJson(): JSONObject {
+        val a = JSONArray()
+        val c = cur()
+        for (p in pcs) a.put(JSONObject().put("pcId", p.pcId).put("name", p.name).put("current", p === c).put("host", p.host))
+        return JSONObject().put("status", status).put("pcName", pcName).put("host", host).put("pcs", a)
+    }
 
     private fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) {} }
 
     // ---------- tìm PC trong wifi (UDP) ----------
     private fun discover(): Boolean {
-        val pcId = prefs.getString("pcId", "") ?: ""
-        // thử địa chỉ cũ trước
-        if (host.isNotEmpty() && hello(host, port, pcId)) return true
-        val hosts = (prefs.getString("hosts", "") ?: "").split(",").filter { it.isNotBlank() && it != host }
-        for (h in hosts) if (hello(h, port, pcId)) { saveHost(h, port); return true }
+        val c = cur()
+        val order = listOfNotNull(c) + pcs.filter { it !== c }
+        // thử địa chỉ cũ của từng PC trước (PC đang dùng trước)
+        for (p in order) if (p.host.isNotEmpty() && hello(p.host, p.port, p.pcId)) { choose(p, p.host, p.port); return true }
+        for (p in order) for (h in p.hosts.split(",").filter { it.isNotBlank() && it != p.host }) {
+            if (hello(h, p.port, p.pcId)) { choose(p, h, p.port); return true }
+        }
+        // hỏi cả mạng wifi bằng UDP
+        val found = mutableListOf<Triple<Pc, String, Int>>()
         try {
             DatagramSocket().use { s ->
                 s.broadcast = true
@@ -156,18 +213,20 @@ class Engine(private val ctx: Context) {
                     if (round++ % 3 == 0) for (t in targets) try { s.send(DatagramPacket(msg, msg.size, t, 47801)) } catch (_: Exception) {}
                     try {
                         val buf = ByteArray(1024)
-                        val p = DatagramPacket(buf, buf.size)
-                        s.receive(p)
-                        val j = JSONObject(String(p.data, 0, p.length))
-                        if (j.optString("app") == "msync" && (pcId.isEmpty() || j.optString("pcId") == pcId)) {
-                            val h = p.address.hostAddress ?: continue
-                            val pt = j.optInt("port", 47800)
-                            if (hello(h, pt, pcId)) { saveHost(h, pt); return true }
-                        }
+                        val pk = DatagramPacket(buf, buf.size)
+                        s.receive(pk)
+                        val j = JSONObject(String(pk.data, 0, pk.length))
+                        if (j.optString("app") != "msync") continue
+                        val p = pcs.firstOrNull { it.pcId == j.optString("pcId") } ?: continue
+                        val h = pk.address.hostAddress ?: continue
+                        if (found.none { it.first === p }) found.add(Triple(p, h, j.optInt("port", 47800)))
+                        if (p === c) break  // thấy PC đang dùng thì dừng luôn
                     } catch (_: java.net.SocketTimeoutException) {}
                 }
             }
         } catch (_: Exception) {}
+        val pick = found.sortedBy { if (it.first === c) 0 else 1 }
+        for ((p, h, pt) in pick) if (hello(h, pt, p.pcId)) { choose(p, h, pt); return true }
         return false
     }
 
@@ -197,10 +256,6 @@ class Engine(private val ctx: Context) {
         c.disconnect(); ok
     } catch (_: Exception) { false }
 
-    private fun saveHost(h: String, p: Int) {
-        host = h; port = p
-        prefs.edit().putString("host", h).putInt("port", p).apply()
-    }
 
     // ---------- HTTP ----------
     private fun open(method: String, path: String, readTimeout: Int = 15000): HttpURLConnection {
@@ -241,7 +296,7 @@ class Engine(private val ctx: Context) {
         val hosts = (u.getQueryParameter("h") ?: "").split(",").filter { it.isNotBlank() }
         val p = u.getQueryParameter("p")?.toIntOrNull() ?: 47800
         val code = u.getQueryParameter("c") ?: ""
-        pair(hosts, p, code)
+        pair(hosts, p, code, u.getQueryParameter("id") ?: "")
     }
 
     fun pairManual(addr: String, code: String) {
@@ -249,10 +304,10 @@ class Engine(private val ctx: Context) {
         val h = a.substringBefore(":")
         val p = a.substringAfter(":", "47800").toIntOrNull() ?: 47800
         if (h.isEmpty()) { emit("pairError", JSONObject().put("msg", "Nhập địa chỉ PC (vd 192.168.1.12)")); return }
-        pair(listOf(h), p, code.trim())
+        pair(listOf(h), p, code.trim(), "")
     }
 
-    private fun pair(hosts: List<String>, p: Int, code: String) {
+    private fun pair(hosts: List<String>, p: Int, code: String, qrPcId: String) {
         io.execute {
             var lastErr = "Không kết nối được PC. Kiểm tra 2 máy cùng wifi và app MSync trên PC đang mở."
             for (h in hosts) {
@@ -261,21 +316,20 @@ class Engine(private val ctx: Context) {
                         requestMethod = "POST"; connectTimeout = 2500; readTimeout = 5000; doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                     }
-                    val body = JSONObject().put("code", code).put("name", deviceName()).put("oldDeviceId", prefs.getString("deviceId", "")).toString().toByteArray()
+                    val body = JSONObject().put("code", code).put("name", deviceName()).put("oldDeviceId", pcs.firstOrNull { it.pcId == qrPcId }?.deviceId ?: "").toString().toByteArray()
                     c.outputStream.use { it.write(body) }
                     val rc = c.responseCode
                     val txt = (if (rc < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
                     c.disconnect()
                     if (rc == 200) {
                         val j = JSONObject(txt)
-                        prefs.edit()
-                            .putString("token", j.getString("token"))
-                            .putString("deviceId", j.optString("deviceId"))
-                            .putString("pcId", j.optString("pcId"))
-                            .putString("pcName", j.optString("name"))
-                            .putString("hosts", hosts.joinToString(","))
-                            .apply()
-                        saveHost(h, p)
+                        val id = j.optString("pcId")
+                        val pc = pcs.firstOrNull { it.pcId == id } ?: Pc(id, "", "", "", "", p, "").also { pcs.add(it) }
+                        pc.name = j.optString("name").ifEmpty { "PC" }
+                        pc.token = j.getString("token"); pc.deviceId = j.optString("deviceId")
+                        pc.hosts = hosts.joinToString(",")
+                        currentId = ""  // để choose() coi như đổi PC
+                        choose(pc, h, p)
                         rev = 0
                         status = "searching"
                         emit("paired", JSONObject().put("name", j.optString("name")))
@@ -296,11 +350,33 @@ class Engine(private val ctx: Context) {
         }
     }
 
-    fun unpair() {
-        prefs.edit().remove("token").remove("pcId").remove("pcName").remove("host").remove("hosts").apply()
-        host = ""; rev = 0; lastBox = null
-        setStatus("unpaired")
+    /** bỏ ghép 1 PC (pcId rỗng = PC đang dùng) */
+    fun unpair(pcId: String = "") {
+        val p = if (pcId.isEmpty()) cur() else pcs.firstOrNull { it.pcId == pcId }
+        if (p == null) return
+        val wasCurrent = p === cur()
+        pcs.remove(p)
+        if (wasCurrent) {
+            currentId = pcs.firstOrNull()?.pcId ?: ""
+            host = ""; rev = 0; lastBox = null
+            emit("box", JSONObject().put("toPhone", JSONArray()).put("toPC", JSONArray()).put("used", 0).put("limit", 1073741824L))
+        }
+        savePcs()
+        status = if (!paired) "unpaired" else if (wasCurrent) "searching" else status
+        emit("conn", connJson())
+        if (wasCurrent) refresh()
+    }
+
+    /** chuyển sang dùng PC khác trong danh sách */
+    fun switchPc(pcId: String) {
+        val p = pcs.firstOrNull { it.pcId == pcId } ?: return
+        if (p === cur()) return
+        currentId = p.pcId; host = ""; rev = 0; lastBox = null
+        savePcs()
+        status = "searching"
         emit("box", JSONObject().put("toPhone", JSONArray()).put("toPC", JSONArray()).put("used", 0).put("limit", 1073741824L))
+        emit("conn", connJson())
+        startLoop(); refresh()
     }
 
     // ---------- gửi lên PC ----------
@@ -445,7 +521,7 @@ class Engine(private val ctx: Context) {
             toast("Đã hủy gửi ${up.name}")
         } catch (e: Exception) {
             if (up.cancel) toast("Đã hủy gửi ${up.name}")
-            else toast("Gửi ${up.name} không được: ${e.message ?: "lỗi mạng"}")
+            else toast("Gửi ${up.name} không được: ${friendly(e)}")
         } finally {
             try { up.conn?.disconnect() } catch (_: Exception) {}
             // thư mục gửi dở thì xoá phần đã gửi trên PC
@@ -454,6 +530,14 @@ class Engine(private val ctx: Context) {
             emitLocal(); TransferService.update(ctx, this)
             refresh()
         }
+    }
+
+    // lỗi mạng -> câu dễ hiểu
+    private fun friendly(e: Exception): String = when (e) {
+        is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->
+            "không kết nối được PC. Kiểm tra 2 máy cùng wifi và MSync trên PC đang mở"
+        is java.net.SocketException -> "mất kết nối với PC giữa chừng"
+        else -> e.message ?: "lỗi mạng"
     }
 
     private fun errMsg(code: Int, body: String): String {
@@ -609,7 +693,7 @@ class Engine(private val ctx: Context) {
         } catch (e: InterruptedException) {
             toast("Đã hủy tải $name")
         } catch (e: Exception) {
-            toast("Tải $name không được: ${e.message ?: "lỗi mạng"}")
+            toast("Tải $name không được: ${friendly(e)}")
         } finally {
             downloadCancel.remove(id)
             downloads.remove(id)
@@ -651,7 +735,7 @@ class Engine(private val ctx: Context) {
         } catch (e: InterruptedException) {
             toast(if (saved > 0) "Đã dừng, đã lưu $saved file" else "Đã hủy tải $folderName")
         } catch (e: Exception) {
-            toast("Tải thư mục $folderName dừng ở file thứ ${saved + 1}: ${e.message ?: "lỗi mạng"}")
+            toast("Tải thư mục $folderName dừng ở file thứ ${saved + 1}: ${friendly(e)}")
         } finally {
             downloadCancel.remove(id)
             downloads.remove(id)

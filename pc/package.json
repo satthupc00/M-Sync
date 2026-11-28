@@ -1,7 +1,7 @@
 {
   "name": "msync",
   "productName": "MSync",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "MSync - hộp tạm chuyển file giữa PC và điện thoại",
   "main": "main.js",
   "author": "Mondiro",

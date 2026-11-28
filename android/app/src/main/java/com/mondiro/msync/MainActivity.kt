@@ -177,6 +177,8 @@ class MainActivity : ComponentActivity() {
         }
         @JavascriptInterface fun pairManual(addr: String, code: String) = engine.pairManual(addr, code)
         @JavascriptInterface fun unpair() = engine.unpair()
+        @JavascriptInterface fun unpairPc(id: String) = engine.unpair(id)
+        @JavascriptInterface fun switchPc(id: String) = engine.switchPc(id)
         @JavascriptInterface fun sendText(t: String) = engine.sendText(t)
         @JavascriptInterface fun readClipboard() {
             runOnUiThread {

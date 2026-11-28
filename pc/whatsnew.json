@@ -1,9 +1,12 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "date": "2026-11-28",
-  "new": [],
+  "new": [
+    "Điện thoại nhớ được nhiều PC (nhà, công ty…), tự kết nối với PC đang có trong wifi, không phải quét QR lại",
+    "Cài đặt trên điện thoại có danh sách PC đã ghép: chuyển PC, bỏ ghép từng máy, ghép thêm PC"
+  ],
   "improved": [
-    "Khi MSync trên PC là bản cũ, điện thoại báo rõ cần cập nhật PC thay vì báo lỗi 404"
+    "Thông báo lỗi kết nối dễ hiểu hơn"
   ],
   "fixed": []
 }

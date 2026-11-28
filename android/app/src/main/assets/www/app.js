@@ -131,7 +131,9 @@ function render() {
     $('#pcSub').textContent = `${conn.host} · Hộp tạm ${mb} MB / 1 GB`;
   } else {
     pill.className = 'pill wait'; pill.textContent = 'Đang tìm';
-    $('#pcSub').textContent = 'Mở MSync trên PC, 2 máy cùng wifi';
+    const names = (conn.pcs || []).map(p => p.name);
+    $('#pcName').textContent = names.length > 1 ? 'Đang tìm PC…' : (conn.pcName || 'PC');
+    $('#pcSub').textContent = names.length > 1 ? names.join(', ') + ' · mở MSync trên PC' : 'Mở MSync trên PC, 2 máy cùng wifi';
   }
 
   const get = box.toPhone;
@@ -286,11 +288,23 @@ $('#btnPairManual').onclick = () => {
   $('#pairErr').textContent = 'Đang ghép…';
   N.pairManual(a, c);
 };
-$('#btnUnpair').onclick = (e) => {
-  const b = e.currentTarget;
-  if (b.dataset.confirm) { N.unpair(); closeSheet($('#sSettings')); b.dataset.confirm = ''; b.textContent = 'Bỏ ghép'; }
-  else { b.dataset.confirm = '1'; b.textContent = 'Bấm lần nữa'; setTimeout(() => { b.dataset.confirm = ''; b.textContent = 'Bỏ ghép'; }, 3000); }
-};
+// danh sách PC trong Cài đặt
+function renderPcList() {
+  const list = conn.pcs || [];
+  $('#pcList').innerHTML = list.map(p => {
+    const on = p.current && conn.status === 'connected';
+    const sub = p.current ? (on ? 'Đã kết nối · ' + esc(conn.host) : 'Đang tìm trong wifi này…') : 'Tự kết nối khi ở cùng wifi';
+    return `<div class="setrow pcrow"><span>${esc(p.name)}${p.current ? '<span class="tag">Đang dùng</span>' : ''}<small>${sub}</small></span>
+      <span class="acts">${p.current ? '' : `<button class="btn" data-use="${esc(p.pcId)}">Dùng</button>`}<button class="btn danger" data-unpair="${esc(p.pcId)}">Bỏ ghép</button></span></div>`;
+  }).join('');
+}
+$('#pcList').addEventListener('click', (e) => {
+  const u = e.target.closest('[data-use]');
+  if (u) { N.switchPc(u.dataset.use); toast('Đang chuyển PC…'); return; }
+  const b = e.target.closest('[data-unpair]'); if (!b) return;
+  if (b.dataset.confirm) { N.unpairPc(b.dataset.unpair); }
+  else { b.dataset.confirm = '1'; b.textContent = 'Bấm lần nữa'; setTimeout(() => { if (b.isConnected) { b.dataset.confirm = ''; b.textContent = 'Bỏ ghép'; } }, 3000); }
+});
 $('#btnOpenDl').onclick = () => N.openDownloads();
 
 // ---------- sheet ----------
@@ -309,9 +323,7 @@ window.onBack = () => {
 };
 $('#btnSettings').onclick = () => {
   $('#verTxt').textContent = 'v' + version;
-  $('#grpPc').hidden = conn.status === 'unpaired';
-  $('#setPc').textContent = conn.pcName || 'PC';
-  $('#setPcSub').textContent = conn.status === 'connected' ? 'Đã kết nối · ' + conn.host : 'Chưa kết nối';
+  renderPcList();
   openSheet($('#sSettings'));
 };
 $('#btnWhatsNew').onclick = async () => {
@@ -354,7 +366,7 @@ $('#updGo').onclick = () => N.installUpdate();
 window.onNative = (type, d) => {
   switch (type) {
     case 'info': version = d.version; break;
-    case 'conn': conn = d; render(); break;
+    case 'conn': conn = d; render(); if ($('#sSettings').classList.contains('open')) renderPcList(); break;
     case 'box': box = d; render(); break;
     case 'local': {
       local = d;
@@ -396,7 +408,8 @@ function makeMock() {
   return {
     ready() {
       send('info', { version: '1.0.0' });
-      send('conn', q.has('unpaired') ? { status: 'unpaired' } : { status: 'connected', pcName: 'PC-MONDIRO', host: '192.168.1.12' });
+      send('conn', q.has('unpaired') ? { status: 'unpaired' } : { status: 'connected', pcName: 'Admin-PC', host: '192.168.1.9',
+        pcs: [{ pcId: 'h', name: 'Admin-PC', current: true, host: '192.168.1.9' }, { pcId: 'w', name: 'CPU00170', current: false, host: '192.168.20.161' }] });
       send('box', mbox);
       send('local', { uploads: [{ id: 'u1', kind: 'file', name: 'screen_record_anim_test.mp4', size: 212 * 1024 ** 2, progress: .41, status: 'sending' }], downloads: {} });
       send('update', { state: 'latest' });
@@ -423,7 +436,9 @@ function makeMock() {
     cancelDownload() {}, pickFiles() { toast('(giả lập) mở chọn file'); }, readClipboard() { send('clip', { kind: 'text', text: 'https://example.com' }); },
     sendText(t) { send('toast', { msg: 'Đã gửi chữ lên PC' }); }, scanQr() { send('pairError', { msg: '(giả lập) mở camera quét QR' }); },
     pairManual() { send('pairError', { msg: 'Sai mã ghép. Kiểm tra lại 6 số trên PC.' }); },
-    unpair() { send('conn', { status: 'unpaired' }); }, checkUpdate() { send('update', { state: 'checking' }); setTimeout(() => send('update', { state: 'latest' }), 700); },
+    unpair() { send('conn', { status: 'unpaired' }); },
+    unpairPc(id) { send('conn', { status: 'connected', pcName: 'Admin-PC', host: '192.168.1.9', pcs: [{ pcId: 'h', name: 'Admin-PC', current: true, host: '192.168.1.9' }] }); },
+    switchPc(id) { send('conn', { status: 'searching', pcName: 'CPU00170', host: '', pcs: [{ pcId: 'h', name: 'Admin-PC', current: false }, { pcId: 'w', name: 'CPU00170', current: true }] }); }, checkUpdate() { send('update', { state: 'checking' }); setTimeout(() => send('update', { state: 'latest' }), 700); },
     installUpdate() {}, openUri() {}, openDownloads() {}, vibrate() {}
   };
 }
