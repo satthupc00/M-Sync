@@ -1,8 +1,10 @@
 {
-  "version": "1.0.2",
-  "date": "2026-11-27",
+  "version": "1.0.3",
+  "date": "2026-11-28",
   "new": [
-    "Nút Xóa tất cả cho từng cột, dùng khi lỡ gửi nhầm (bấm 2 lần để chắc chắn)"
+    "Gửi cả thư mục: PC kéo thả hoặc bấm nút Thư mục, điện thoại bấm Thư mục để chọn",
+    "Điện thoại duyệt được bên trong thư mục PC gửi: mở thư mục con, lấy từng file hoặc lấy cả thư mục",
+    "Thư mục lấy về giữ nguyên cấu trúc thư mục con"
   ],
   "improved": [],
   "fixed": []

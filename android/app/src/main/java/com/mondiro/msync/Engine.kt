@@ -7,10 +7,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
@@ -48,9 +48,12 @@ class Engine(private val ctx: Context) {
     private var loopThread: Thread? = null
 
     // việc đang chạy trên máy
+    data class FF(val uri: Uri, val path: String, val size: Long)
     data class Up(val id: String, val uri: Uri?, val text: String?, val name: String, var size: Long,
                   @Volatile var progress: Float = 0f, @Volatile var status: String = "queued",
-                  @Volatile var cancel: Boolean = false, @Volatile var conn: HttpURLConnection? = null)
+                  @Volatile var cancel: Boolean = false, @Volatile var conn: HttpURLConnection? = null,
+                  val files: List<FF>? = null, @Volatile var remoteId: String? = null)
+    private val folderBase = ConcurrentHashMap<String, String>() // itemId -> tên thư mục đã chọn trong Download/MSync
     private val uploads = CopyOnWriteArrayList<Up>()
     private val downloads = ConcurrentHashMap<String, Float>() // itemId -> tiến độ (-1 = chờ)
     private val downloadCancel = ConcurrentHashMap<String, Boolean>()
@@ -322,6 +325,75 @@ class Engine(private val ctx: Context) {
         startLoop()
     }
 
+    /** gửi cả 1 thư mục (chọn bằng trình chọn thư mục của Android) */
+    fun enqueueFolder(tree: Uri) {
+        if (!paired) { toast("Chưa ghép với PC"); return }
+        io.execute {
+            try {
+                val cr = ctx.contentResolver
+                val rootId = DocumentsContract.getTreeDocumentId(tree)
+                var rootName = "Thư mục"
+                cr.query(DocumentsContract.buildDocumentUriUsingTree(tree, rootId), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0)?.let { rootName = it }
+                }
+                val files = mutableListOf<FF>()
+                val stack = ArrayDeque<Pair<String, String>>()
+                stack.add(rootId to "")
+                while (stack.isNotEmpty()) {
+                    val (docId, prefix) = stack.removeLast()
+                    val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+                    cr.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
+                        while (c.moveToNext()) {
+                            val cid = c.getString(0) ?: continue
+                            val nm = (c.getString(1) ?: continue).replace('/', '_')
+                            if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) stack.add(cid to "$prefix$nm/")
+                            else files.add(FF(DocumentsContract.buildDocumentUriUsingTree(tree, cid), "$prefix$nm", if (c.isNull(3)) 0L else c.getLong(3)))
+                        }
+                    }
+                }
+                if (files.isEmpty()) { toast("Thư mục trống, không có file nào để gửi"); return@execute }
+                val total = files.sumOf { it.size }
+                if (total > 1073741824L) { toast("Thư mục lớn hơn 1 GB, không gửi được"); return@execute }
+                val up = Up(id = "d" + System.nanoTime(), uri = null, text = null, name = rootName, size = total, files = files.sortedBy { it.path })
+                uploads.add(up)
+                emitLocal(); TransferService.update(ctx, this)
+                startLoop()
+                uploadQ.execute { runUpload(up) }
+            } catch (e: Exception) { toast("Không đọc được thư mục: ${e.message ?: ""}") }
+        }
+    }
+
+    // đẩy 1 luồng dữ liệu lên PC (PUT /api/upload)
+    private fun putStream(up: Up, uri: Uri, size: Long, headers: Map<String, String>, onSent: (Long) -> Unit) {
+        val input = ctx.contentResolver.openInputStream(uri) ?: throw Exception("Không đọc được file")
+        val c = open("PUT", "/api/upload", 60000)
+        up.conn = c
+        c.doOutput = true
+        for ((k, v) in headers) c.setRequestProperty(k, v)
+        c.setRequestProperty("Content-Type", "application/octet-stream")
+        c.setFixedLengthStreamingMode(size)
+        input.use { inp ->
+            c.outputStream.use { out ->
+                val buf = ByteArray(1 shl 16); var sent = 0L; var last = 0L
+                while (true) {
+                    if (up.cancel) throw InterruptedException()
+                    val n = inp.read(buf); if (n < 0) break
+                    out.write(buf, 0, n); sent += n
+                    onSent(sent)
+                    val now = System.currentTimeMillis()
+                    if (now - last > 200) { last = now; emitLocal() }
+                }
+            }
+        }
+        val code = c.responseCode
+        val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+        c.disconnect()
+        if (code != 200) throw Exception(errMsg(code, body))
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
     fun sendText(text: String) {
         if (!paired) { toast("Chưa ghép với PC"); return }
         if (text.isBlank()) { toast("Chưa có chữ để gửi"); return }
@@ -339,9 +411,24 @@ class Engine(private val ctx: Context) {
                 val (code, body) = request("POST", "/api/text", JSONObject().put("text", up.text))
                 if (code != 200) throw Exception(errMsg(code, body))
                 toast("Đã gửi chữ lên PC")
+            } else if (up.files != null) {
+                val arr = JSONArray()
+                for (f in up.files) arr.put(JSONObject().put("path", f.path).put("size", f.size))
+                val (code, body) = request("POST", "/api/folder", JSONObject().put("name", up.name).put("files", arr), readTimeout = 30000)
+                if (code != 200) throw Exception(errMsg(code, body))
+                up.remoteId = JSONObject(body).getString("id")
+                var done = 0L
+                for (f in up.files) {
+                    if (up.cancel) throw InterruptedException()
+                    putStream(up, f.uri, f.size, mapOf("X-Folder" to up.remoteId!!, "X-Path" to enc(f.path))) { sent ->
+                        up.progress = if (up.size > 0) (done + sent).toFloat() / up.size else 1f
+                    }
+                    done += f.size
+                }
+                up.remoteId = null
+                toast("Đã gửi thư mục ${up.name} (${up.files.size} file)")
             } else {
                 var size = up.size
-                var input: InputStream? = null
                 if (size < 0) {
                     // không biết dung lượng: đếm trước
                     size = 0
@@ -349,30 +436,8 @@ class Engine(private val ctx: Context) {
                     up.size = size
                 }
                 if (size > 1073741824L) throw Exception("File lớn hơn 1 GB")
-                input = ctx.contentResolver.openInputStream(up.uri!!) ?: throw Exception("Không đọc được file")
-                val c = open("PUT", "/api/upload", 60000)
-                up.conn = c
-                c.doOutput = true
-                c.setRequestProperty("X-Name", URLEncoder.encode(up.name, "UTF-8").replace("+", "%20"))
-                c.setRequestProperty("Content-Type", "application/octet-stream")
-                c.setFixedLengthStreamingMode(size)
-                input.use { inp ->
-                    c.outputStream.use { out ->
-                        val buf = ByteArray(1 shl 16); var sent = 0L; var last = 0L
-                        while (true) {
-                            if (up.cancel) throw InterruptedException()
-                            val n = inp.read(buf); if (n < 0) break
-                            out.write(buf, 0, n); sent += n
-                            up.progress = if (size > 0) sent.toFloat() / size else 1f
-                            val now = System.currentTimeMillis()
-                            if (now - last > 200) { last = now; emitLocal() }
-                        }
-                    }
-                }
-                val code = c.responseCode
-                val body = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
-                c.disconnect()
-                if (code != 200) throw Exception(errMsg(code, body))
+                val total = size
+                putStream(up, up.uri!!, size, mapOf("X-Name" to enc(up.name))) { sent -> up.progress = if (total > 0) sent.toFloat() / total else 1f }
             }
         } catch (e: InterruptedException) {
             toast("Đã hủy gửi ${up.name}")
@@ -381,6 +446,8 @@ class Engine(private val ctx: Context) {
             else toast("Gửi ${up.name} không được: ${e.message ?: "lỗi mạng"}")
         } finally {
             try { up.conn?.disconnect() } catch (_: Exception) {}
+            // thư mục gửi dở thì xoá phần đã gửi trên PC
+            up.remoteId?.let { rid -> try { request("DELETE", "/api/item/$rid", null) } catch (_: Exception) {} }
             uploads.remove(up)
             emitLocal(); TransferService.update(ctx, this)
             refresh()
@@ -414,7 +481,7 @@ class Engine(private val ctx: Context) {
     /** xoá tất cả 1 phía (gửi nhầm). dir = "toPC" (mình gửi) | "toPhone" (PC gửi) */
     fun clearAll(dir: String) {
         if (dir == "toPC") for (u in uploads) cancelUpload(u.id)
-        else for (k in downloads.keys) downloadCancel[k] = true
+        else for (k in downloads.keys) cancelDownload(k)
         io.execute {
             try {
                 val (code, body) = request("POST", "/api/clear", JSONObject().put("dir", dir))
@@ -444,10 +511,29 @@ class Engine(private val ctx: Context) {
             if (!quiet) toast("Đã sao chép · đã xóa khỏi hộp")
             return
         }
+        if (it.optString("kind") == "folder") { takeFolder(id, null); return }
         downloads[id] = -1f
         emitLocal(); TransferService.update(ctx, this)
         startLoop()
         downloadQ.execute { runDownload(id, it.optString("name", "file"), it.optLong("size")) }
+    }
+
+    /** lấy các file trong 1 thư mục PC gửi. paths = null: lấy hết */
+    fun takeFolder(id: String, paths: List<String>?) {
+        val it = findItem(id) ?: return
+        if (downloads.containsKey(id)) return
+        val all = it.optJSONArray("files") ?: return
+        val want = paths?.toHashSet()
+        val list = mutableListOf<Pair<String, Long>>()
+        for (i in 0 until all.length()) {
+            val f = all.getJSONObject(i); val p = f.optString("path")
+            if (want == null || p in want) list.add(p to f.optLong("size"))
+        }
+        if (list.isEmpty()) return
+        downloads[id] = -1f
+        emitLocal(); TransferService.update(ctx, this)
+        startLoop()
+        downloadQ.execute { runFolderDownload(id, it.optString("name", "Thư mục"), list) }
     }
 
     fun takeAll() {
@@ -465,35 +551,32 @@ class Engine(private val ctx: Context) {
         }
     }
 
-    fun cancelDownload(id: String) { downloadCancel[id] = true }
+    fun cancelDownload(id: String) { if (downloads.containsKey(id)) downloadCancel[id] = true }
 
-    private fun runDownload(id: String, name: String, size: Long) {
+    // tải 1 file từ PC vào Download/... ; trả về Uri file đã lưu
+    private fun saveOne(id: String, query: String, name: String, relDir: String, onGot: (Long, Long) -> Unit): Uri {
         val cr = ctx.contentResolver
-        var uri: Uri? = null
+        val c = open("GET", "/api/file/$id$query", 60000)
+        val code = c.responseCode
+        if (code != 200) { c.disconnect(); throw Exception(if (code == 404 || code == 410) "File không còn trong hộp" else "PC báo lỗi $code") }
+        val realName = c.getHeaderField("X-Name")?.let { try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { null } } ?: name
+        val total = c.contentLengthLong
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, realName)
+            put(MediaStore.Downloads.MIME_TYPE, Mime.of(realName))
+            put(MediaStore.Downloads.RELATIVE_PATH, relDir)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val dest = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: run { c.disconnect(); throw Exception("Không tạo được file trong Download") }
         try {
-            if (downloadCancel.remove(id) == true) throw InterruptedException()
-            downloads[id] = 0f; emitLocal()
-            val c = open("GET", "/api/file/$id", 60000)
-            val code = c.responseCode
-            if (code != 200) { c.disconnect(); throw Exception(if (code == 404 || code == 410) "File không còn trong hộp" else "PC báo lỗi $code") }
-            val realName = c.getHeaderField("X-Name")?.let { try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { null } } ?: name
-            val total = c.contentLengthLong.takeIf { it > 0 } ?: size
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, realName)
-                put(MediaStore.Downloads.MIME_TYPE, Mime.of(realName))
-                put(MediaStore.Downloads.RELATIVE_PATH, "Download/MSync")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val dest = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw Exception("Không tạo được file trong Download")
-            uri = dest
             c.inputStream.use { inp ->
                 (cr.openOutputStream(dest) ?: throw Exception("Không ghi được file")).use { out ->
                     val buf = ByteArray(1 shl 16); var got = 0L; var last = 0L
                     while (true) {
-                        if (downloadCancel.remove(id) == true) throw InterruptedException()
+                        if (downloadCancel[id] == true) throw InterruptedException()
                         val n = inp.read(buf); if (n < 0) break
                         out.write(buf, 0, n); got += n
-                        downloads[id] = if (total > 0) got.toFloat() / total else 0f
+                        onGot(got, total)
                         val now = System.currentTimeMillis()
                         if (now - last > 200) { last = now; emitLocal() }
                     }
@@ -502,15 +585,72 @@ class Engine(private val ctx: Context) {
             }
             c.disconnect()
             cr.update(dest, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            return dest
+        } catch (e: Exception) {
+            try { c.disconnect() } catch (_: Exception) {}
+            try { cr.delete(dest, null, null) } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    private fun runDownload(id: String, name: String, size: Long) {
+        try {
+            if (downloadCancel[id] == true) throw InterruptedException()
+            downloads[id] = 0f; emitLocal()
+            val dest = saveOne(id, "", name, "Download/MSync") { got, total ->
+                val t = if (total > 0) total else size
+                downloads[id] = if (t > 0) got.toFloat() / t else 0f
+            }
             try { request("POST", "/api/ack/$id", null) } catch (_: Exception) {}
             emit("toast", JSONObject().put("msg", "Đã lưu vào Download/MSync · đã xóa khỏi hộp").put("label", "Mở").put("uri", dest.toString()))
         } catch (e: InterruptedException) {
-            uri?.let { try { cr.delete(it, null, null) } catch (_: Exception) {} }
             toast("Đã hủy tải $name")
         } catch (e: Exception) {
-            uri?.let { try { cr.delete(it, null, null) } catch (_: Exception) {} }
             toast("Tải $name không được: ${e.message ?: "lỗi mạng"}")
         } finally {
+            downloadCancel.remove(id)
+            downloads.remove(id)
+            emitLocal(); TransferService.update(ctx, this)
+            refresh()
+        }
+    }
+
+    // chọn tên thư mục chưa có trong Download/MSync (tránh trộn với thư mục cũ)
+    private fun uniqueFolder(name: String): String {
+        val clean = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "Thư mục" }
+        fun exists(n: String): Boolean = try {
+            ctx.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?", arrayOf("Download/MSync/$n/%"), null)?.use { it.count > 0 } ?: false
+        } catch (_: Exception) { false }
+        if (!exists(clean)) return clean
+        for (i in 2..999) { val n = "$clean ($i)"; if (!exists(n)) return n }
+        return "$clean ${System.currentTimeMillis()}"
+    }
+
+    private fun runFolderDownload(id: String, folderName: String, files: List<Pair<String, Long>>) {
+        var saved = 0
+        val base = folderBase.getOrPut(id) { uniqueFolder(folderName) }
+        try {
+            val total = files.sumOf { it.second }.coerceAtLeast(1)
+            var done = 0L
+            downloads[id] = 0f; emitLocal()
+            for ((path, size) in files) {
+                if (downloadCancel[id] == true) throw InterruptedException()
+                val sub = path.substringBeforeLast('/', "")
+                val relDir = "Download/MSync/$base" + (if (sub.isEmpty()) "" else "/$sub")
+                saveOne(id, "?path=" + enc(path), path.substringAfterLast('/'), relDir) { got, _ ->
+                    downloads[id] = (done + got).toFloat() / total
+                }
+                try { request("POST", "/api/ack/$id?path=" + enc(path), null) } catch (_: Exception) {}
+                done += size; saved++
+            }
+            emit("toast", JSONObject().put("msg", "Đã lưu $saved file vào Download/MSync/$base").put("label", "Mở").put("uri", "downloads"))
+        } catch (e: InterruptedException) {
+            toast(if (saved > 0) "Đã dừng, đã lưu $saved file" else "Đã hủy tải $folderName")
+        } catch (e: Exception) {
+            toast("Tải thư mục $folderName dừng ở file thứ ${saved + 1}: ${e.message ?: "lỗi mạng"}")
+        } finally {
+            downloadCancel.remove(id)
             downloads.remove(id)
             emitLocal(); TransferService.update(ctx, this)
             refresh()
@@ -520,7 +660,7 @@ class Engine(private val ctx: Context) {
     // ---------- báo ra giao diện ----------
     fun localJson(): JSONObject {
         val ups = JSONArray()
-        for (u in uploads) ups.put(JSONObject().put("id", u.id).put("name", u.name).put("size", u.size).put("progress", u.progress.toDouble()).put("status", u.status).put("kind", if (u.text != null) "text" else "file"))
+        for (u in uploads) ups.put(JSONObject().put("id", u.id).put("name", u.name).put("size", u.size).put("progress", u.progress.toDouble()).put("status", u.status).put("kind", if (u.text != null) "text" else if (u.files != null) "folder" else "file").put("count", u.files?.size ?: 0))
         val dls = JSONObject()
         for ((k, v) in downloads) dls.put(k, v.toDouble())
         return JSONObject().put("uploads", ups).put("downloads", dls)

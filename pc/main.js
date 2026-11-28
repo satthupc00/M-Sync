@@ -165,13 +165,21 @@ ipcMain.handle('pick-files', async () => {
 });
 
 function addPaths(paths) {
-  let added = 0, full = false, skipped = 0;
+  let added = 0, folders = 0, full = false, skipped = 0, empty = 0;
   for (const p of paths || []) {
-    try { box.addPcFile(p); added++; }
-    catch (e) { if (e.message === 'full') full = true; else skipped++; }
+    try {
+      if (fs.statSync(p).isDirectory()) { box.addPcFolder(p); folders++; }
+      else { box.addPcFile(p); added++; }
+    }
+    catch (e) { if (e.message === 'full') full = true; else if (e.message === 'emptydir') empty++; else skipped++; }
   }
-  return { added, full, skipped };
+  return { added, folders, full, skipped, empty };
 }
+ipcMain.handle('pick-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Chọn thư mục gửi sang điện thoại', properties: ['openDirectory', 'multiSelections'] });
+  if (r.canceled) return { added: 0 };
+  return addPaths(r.filePaths);
+});
 ipcMain.handle('add-paths', (_e, paths) => addPaths(paths));
 
 ipcMain.handle('add-text', (_e, text) => {
@@ -209,7 +217,7 @@ function takeOne(id) {
   if (!it || it.dir !== 'toPC' || it.status !== 'ready') return null;
   if (it.kind === 'text') { box.remove(id); return { kind: 'text', text: it.text }; }
   const dest = box.takeFile(id, settings.saveDir);
-  return { kind: 'file', path: dest };
+  return { kind: 'file', path: dest, folder: it.kind === 'folder' };
 }
 
 ipcMain.handle('take', (_e, id) => {

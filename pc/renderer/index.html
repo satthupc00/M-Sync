@@ -66,9 +66,10 @@
           <div class="sp">
             <button class="btn clr" data-clear="toPhone" title="Xóa tất cả (gửi nhầm)" aria-label="Xóa tất cả"><svg><use href="#i-trash"/></svg><span class="t">Xóa tất cả</span></button>
             <button class="btn" id="btnPaste" title="Gửi chữ / link / ảnh đang copy (Ctrl+V)"><svg><use href="#i-text"/></svg><span class="t">Dán chữ</span></button>
+            <button class="btn" id="btnPickDir" title="Chọn thư mục (Ctrl+Shift+O)"><svg><use href="#i-folder"/></svg><span class="t">Thư mục</span></button>
             <button class="btn" id="btnPick" title="Chọn file (Ctrl+O)"><svg><use href="#i-plus"/></svg><span class="t">Chọn file</span></button>
           </div></div>
-        <div class="drop" id="drop"><b>Kéo thả file vào đây</b>hoặc <kbd>Ctrl</kbd>+<kbd>V</kbd> để dán file / ảnh / chữ đã copy</div>
+        <div class="drop" id="drop"><b>Kéo thả file hoặc thư mục vào đây</b>hoặc <kbd>Ctrl</kbd>+<kbd>V</kbd> để dán file / ảnh / chữ đã copy</div>
         <div class="list" id="sendList"></div>
       </section>
       <section class="col">
@@ -82,7 +83,7 @@
   <footer class="foot"><span id="wifiTxt">Wifi: —</span><span class="num" id="ipTxt"></span><span class="credit">Created by Mondiro</span></footer>
 </div>
 
-<div class="dropall" id="dropAll"><div>Thả để gửi sang điện thoại<small>File sẽ chờ trong hộp tới khi điện thoại lấy</small></div></div>
+<div class="dropall" id="dropAll"><div>Thả để gửi sang điện thoại<small>File / thư mục sẽ chờ trong hộp tới khi điện thoại lấy</small></div></div>
 <div class="toast" id="toast"><span></span><button hidden></button></div>
 
 <!-- Ghép điện thoại -->

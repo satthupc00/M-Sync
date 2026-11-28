@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) engine.enqueueUris(uris)
     }
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) engine.enqueueFolder(uri)
+    }
     private val scanQr = registerForActivityResult(ScanContract()) { r ->
         r.contents?.let { engine.pairFromQr(it) }
     }
@@ -162,6 +165,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         @JavascriptInterface fun pickFiles() { runOnUiThread { try { pickFiles.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) {} } }
+        @JavascriptInterface fun pickFolder() { runOnUiThread { try { pickFolder.launch(null) } catch (_: ActivityNotFoundException) {} } }
+        @JavascriptInterface fun takeFolder(id: String, pathsJson: String) {
+            val arr = try { org.json.JSONArray(pathsJson) } catch (_: Exception) { null }
+            engine.takeFolder(id, arr?.let { a -> (0 until a.length()).map { a.getString(it) } })
+        }
         @JavascriptInterface fun scanQr() {
             runOnUiThread {
                 scanQr.launch(ScanOptions().setPrompt("Hướng camera vào mã QR trên app MSync của PC").setBeepEnabled(false).setOrientationLocked(false).setDesiredBarcodeFormats(ScanOptions.QR_CODE))
@@ -194,6 +202,7 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun checkUpdate() = updater.check()
         @JavascriptInterface fun installUpdate() { runOnUiThread { updater.install(this@MainActivity) } }
         @JavascriptInterface fun openUri(u: String) {
+            if (u == "downloads") { openDownloads(); return }
             runOnUiThread {
                 try {
                     val uri = Uri.parse(u)

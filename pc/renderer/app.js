@@ -26,7 +26,9 @@ const EXT = {
   zip: 'zip rar 7z tar gz',
   psd: 'psd ai kra clip spine skel atlas fbx blend max ma mb obj'
 };
+const FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
 function ftOf(it) {
+  if (it.kind === 'folder') return { cls: 'dir', label: FOLDER_SVG };
   if (it.kind === 'text') return { cls: 'txt', label: /^https?:\/\/\S+$/i.test((it.text || '').trim()) ? 'LINK' : 'TXT' };
   const ext = (it.name.includes('.') ? it.name.split('.').pop() : '').toLowerCase();
   let cls = 'doc';
@@ -79,12 +81,22 @@ function renderList(container, items, build, emptyHtml) {
   } else if (items.length && emp) emp.remove();
 }
 
+function kindTxt(it, ft) {
+  if (it.kind === 'text') return ft.label === 'LINK' ? 'Link' : 'Chữ';
+  if (it.kind === 'folder') return `Thư mục · ${it.files.length} file · ${fmtSize(it.size)}`;
+  return fmtSize(it.size);
+}
+function tipOf(it) {
+  if (it.kind === 'text') return it.text.slice(0, 500);
+  if (it.kind === 'folder') return it.name + '\n' + it.files.slice(0, 25).map(f => '  ' + f.path).join('\n') + (it.files.length > 25 ? `\n  … và ${it.files.length - 25} file nữa` : '');
+  return it.name;
+}
 function buildSend(it) {
   const ft = ftOf(it);
   let sub;
-  if (it.status === 'sending') sub = `${fmtSize(it.size)} · Điện thoại đang lấy… ${Math.round(it.progress * 100)}%`;
-  else sub = `${it.kind === 'text' ? (ft.label === 'LINK' ? 'Link' : 'Chữ') : fmtSize(it.size)} · Chờ điện thoại lấy`;
-  return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm" title="${esc(it.kind === 'text' ? it.text.slice(0, 500) : it.name)}">${esc(it.name)}</div>
+  if (it.status === 'sending') sub = `${kindTxt(it, ft)} · Điện thoại đang lấy… ${Math.round(it.progress * 100)}%`;
+  else sub = `${kindTxt(it, ft)} · Chờ điện thoại lấy`;
+  return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm" title="${esc(tipOf(it))}">${esc(it.name)}</div>
     <div class="sub num">${esc(sub)}</div>${it.status === 'sending' ? `<div class="prog"><i style="width:${(it.progress * 100).toFixed(1)}%"></i></div>` : ''}</div>
     <button class="x" data-act="remove" title="${it.status === 'sending' ? 'Hủy' : 'Xóa khỏi hộp'}"><svg><use href="#i-x"/></svg></button>`;
 }
@@ -93,12 +105,11 @@ function buildRecv(it) {
   const ft = ftOf(it);
   if (it.status === 'uploading') {
     return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm">${esc(it.name)}</div>
-      <div class="sub num">${fmtSize(it.size)} · Đang nhận… ${Math.round(it.progress * 100)}%</div><div class="prog"><i style="width:${(it.progress * 100).toFixed(1)}%"></i></div></div>
+      <div class="sub num">${kindTxt(it, ft)} · Đang nhận… ${Math.round(it.progress * 100)}%</div><div class="prog"><i style="width:${(it.progress * 100).toFixed(1)}%"></i></div></div>
       <button class="x" data-act="remove" title="Hủy"><svg><use href="#i-x"/></svg></button>`;
   }
-  const kindTxt = it.kind === 'text' ? (ft.label === 'LINK' ? 'Link' : 'Chữ') : fmtSize(it.size);
-  return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm" title="${esc(it.kind === 'text' ? it.text.slice(0, 500) : it.name)}">${esc(it.name)}</div>
-    <div class="sub num">${kindTxt} · ${ago(it.created)}</div></div>
+  return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm" title="${esc(tipOf(it))}">${esc(it.name)}</div>
+    <div class="sub num">${kindTxt(it, ft)} · ${ago(it.created)}</div></div>
     <button class="take" data-act="take">${it.kind === 'text' ? 'Sao chép' : 'Lấy về'}</button>`;
 }
 
@@ -140,8 +151,12 @@ setInterval(() => renderList($('#recvList'), state.toPC, buildRecv, '<h4>Hộp t
 async function addResult(r) {
   if (!r) return;
   if (r.full) toast('Hộp tạm chỉ chứa tối đa 1 GB. Xóa bớt hoặc chờ điện thoại lấy.');
-  else if (r.added) toast(r.added === 1 ? 'Đã cho vào hộp' : `Đã cho ${r.added} file vào hộp`);
-  else if (r.skipped) toast('Không gửi được thư mục, chỉ gửi được file');
+  else if (r.added || r.folders) {
+    const parts = []; if (r.folders) parts.push(`${r.folders} thư mục`); if (r.added) parts.push(`${r.added} file`);
+    toast('Đã cho ' + parts.join(' + ') + ' vào hộp');
+  }
+  else if (r.empty) toast('Thư mục trống, không có file nào để gửi');
+  else if (r.skipped) toast('Không đọc được file / thư mục này');
 }
 
 $('#sendList').addEventListener('click', (e) => {
@@ -155,6 +170,7 @@ $('#recvList').addEventListener('click', async (e) => {
   b.disabled = true;
   const r = await api.take(id);
   if (r && r.kind === 'text') toast('Đã sao chép · đã xóa khỏi hộp');
+  else if (r && r.kind === 'file' && r.folder) toast('Đã lưu thư mục vào ' + state.saveDir.split(/[\\/]/).pop() + ' · đã xóa khỏi hộp', 'Mở thư mục', () => api.showFile(r.path));
   else if (r && r.kind === 'file') toast('Đã lưu vào ' + state.saveDir.split(/[\\/]/).pop() + ' · đã xóa khỏi hộp', 'Xem file', () => api.showFile(r.path));
   else { b.disabled = false; toast('Không lấy được file: ' + ((r && r.error) || 'lỗi')); }
 });
@@ -181,6 +197,7 @@ $('#btnTakeAll').onclick = async () => {
   if (r.error) toast('Có file không lấy được: ' + r.error);
 };
 $('#btnPick').onclick = async () => addResult(await api.pickFiles());
+$('#btnPickDir').onclick = async () => addResult(await api.pickFolder());
 async function doPaste() {
   const r = await api.paste();
   if (r.kind === 'none') toast('Clipboard đang trống');
@@ -219,6 +236,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'v' && !inInput && !e.shiftKey) { e.preventDefault(); doPaste(); }
   else if (k === 'v' && e.shiftKey) { e.preventDefault(); doPaste(); }
+  else if (k === 'o' && e.shiftKey) { e.preventDefault(); $('#btnPickDir').click(); }
   else if (k === 'o') { e.preventDefault(); $('#btnPick').click(); }
   else if (k === 's' && e.shiftKey) { e.preventDefault(); $('#btnTakeAll').click(); }
   else if (k === ',') { e.preventDefault(); openSettings(); }

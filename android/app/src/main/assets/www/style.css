@@ -84,8 +84,6 @@ button:disabled{opacity:.45}
   .pcol-h{padding:10px 10px 2px 14px;font-weight:700;font-size:15px}
   .pcol-h .pt{display:flex;align-items:center;gap:8px}
   .pcol-h .pt svg{width:18px;height:18px;color:var(--red)}
-  .pbottom.row2{flex-direction:row}
-  .pbottom.row2 .big{flex:1}
   .plist{padding:10px 12px}
   .pane .clr{background:var(--chrome)}
   .pbottom{padding:8px 12px 12px}
@@ -118,8 +116,24 @@ button:disabled{opacity:.45}
 .big.ghost{background:var(--panel);color:var(--text);border:1px solid var(--line)}
 .pane .big.ghost{background:var(--chrome)}
 @media (max-width:599px){ .pane .big.ghost{background:var(--panel)} }
-.lbl-short{display:none}
-@media (min-width:600px){ .lbl-long{display:none} .lbl-short{display:inline} }
+.row2b{display:flex;gap:8px}
+.row2b .big{flex:1;min-width:0}
+.ft.dir{background:#F2B84B2e;color:var(--warn)}
+.ft.dir svg{width:22px;height:22px}
+.item .open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left}
+.item .open .chev{width:18px;height:18px;color:var(--muted);flex:0 0 auto}
+
+/* duyệt thư mục */
+.browser{position:absolute;inset:0 0 26px 0;background:var(--chrome);z-index:40;display:flex;flex-direction:column;
+  transform:translateX(100%);visibility:hidden;transition:transform .28s var(--ease-out),visibility 0s linear .28s}
+.browser.open{transform:none;visibility:visible;transition:transform .28s var(--ease-out),visibility 0s}
+.br-h{display:flex;align-items:center;gap:6px;padding:6px 10px 6px 6px;flex:0 0 auto}
+.br-h .meta{min-width:0;flex:1}
+.br-t{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-path{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.br-prog{margin:0 14px 6px;padding:8px 12px;background:var(--panel);border-radius:12px}
+.br-prog .row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.br-prog .clr{height:36px}
 .pcredit{display:flex;justify-content:flex-end;padding:4px 16px 8px;flex:0 0 auto}
 .credit{color:#6B707A;font-size:11px;white-space:nowrap}
 
@@ -180,6 +194,9 @@ textarea.field{height:160px;padding:12px 14px;resize:none;line-height:1.45;font-
   .pcol-h{padding-top:8px}
   .item{min-height:54px;padding:6px 10px}
   .big{height:46px}
+  .pbottom.put{flex-direction:row}
+  .pbottom.put>.big{flex:1.2}
+  .pbottom.put .row2b{flex:2}
   .pcredit{padding:2px 16px 4px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -173,18 +173,32 @@ class Server extends EventEmitter {
       let name = 'file';
       try { name = decodeURIComponent(String(q.headers['x-name'] || 'file')); } catch {}
       if (!Number.isFinite(size) || size < 0) return this._err(s, 411, 'length');
-      let it;
-      try { it = this.box.beginUpload(name, size); } catch (e) { q.resume(); return this._err(s, 413, e.message); }
-      const out = fs.createWriteStream(it.path);
+      // file nằm trong 1 thư mục đang gửi: header X-Folder (id) + X-Path (đường dẫn tương đối)
+      const folderId = String(q.headers['x-folder'] || '');
+      let it, target, ff = null, base = 0;
+      if (folderId) {
+        it = this.box.get(folderId);
+        if (!it || it.kind !== 'folder' || it.dir !== 'toPC' || it.status !== 'uploading') { q.resume(); return this._err(s, 404, 'nofolder'); }
+        let rel = ''; try { rel = decodeURIComponent(String(q.headers['x-path'] || '')); } catch {}
+        try { const r = this.box.folderFile(it, rel); ff = r.f; target = r.abs; } catch (e) { q.resume(); return this._err(s, 400, e.message); }
+        if (ff.size !== size) { q.resume(); return this._err(s, 400, 'size'); }
+        fs.mkdirSync(require('path').dirname(target), { recursive: true });
+        base = it.files.filter(x => x.done).reduce((a, x) => a + x.size, 0);
+      } else {
+        try { it = this.box.beginUpload(name, size); } catch (e) { q.resume(); return this._err(s, 413, e.message); }
+        target = it.path;
+      }
+      const out = fs.createWriteStream(target);
       it._stream = q;
       let got = 0, finished = false;
       q.on('data', (c) => {
-        got += c.length; it.received = got;
-        it.progress = size ? got / size : 1;
+        got += c.length; it.received = base + got;
+        it.progress = it.size ? (base + got) / it.size : 1;
         this.box.progressChanged();
       });
       q.pipe(out);
-      const fail = () => { if (finished) return; finished = true; out.destroy(); this.box.remove(it.id); };
+      // lỗi giữa chừng: file lẻ thì bỏ; file trong thư mục thì xoá phần dở, điện thoại sẽ huỷ cả thư mục
+      const fail = () => { if (finished) return; finished = true; out.destroy(); if (ff) { try { fs.rmSync(target, { force: true }); } catch {} } else this.box.remove(it.id); };
       q.on('aborted', fail);
       q.on('error', fail);
       out.on('error', () => { fail(); this._err(s, 500, 'write'); });
@@ -192,10 +206,17 @@ class Server extends EventEmitter {
         if (finished) return;
         if (got !== size) { fail(); return this._err(s, 400, 'incomplete'); }
         finished = true;
-        this.box.finishUpload(it.id);
+        if (ff) this.box.folderFileDone(it, ff); else this.box.finishUpload(it.id);
         this._json(s, 200, { id: it.id });
       });
       return;
+    }
+
+    // điện thoại báo sắp gửi 1 thư mục
+    if (p === '/api/folder' && q.method === 'POST') {
+      const body = await this._readJson(q, 8 * 1024 * 1024);
+      try { const it = this.box.beginFolder(body.name, body.files); return this._json(s, 200, { id: it.id }); }
+      catch (e) { return this._err(s, e.message === 'full' ? 413 : 400, e.message); }
     }
 
     if (p === '/api/text' && q.method === 'POST') {
@@ -208,13 +229,21 @@ class Server extends EventEmitter {
     // điện thoại tải file PC gửi
     if ((m = p.match(/^\/api\/file\/([0-9a-f]+)$/)) && q.method === 'GET') {
       const it = this.box.get(m[1]);
-      if (!it || it.dir !== 'toPhone' || it.kind !== 'file') return this._err(s, 404, 'notfound');
-      let st; try { st = fs.statSync(it.path); } catch { this.box.remove(it.id); return this._err(s, 410, 'gone'); }
+      if (!it || it.dir !== 'toPhone' || (it.kind !== 'file' && it.kind !== 'folder')) return this._err(s, 404, 'notfound');
+      let src = it.path, name = it.name;
+      if (it.kind === 'folder') {
+        try { const r = this.box.folderFile(it, url.searchParams.get('path')); src = r.abs; name = r.f.path.split('/').pop(); }
+        catch { return this._err(s, 404, 'notfound'); }
+      }
+      let st; try { st = fs.statSync(src); } catch {
+        if (it.kind === 'folder') { this.box.folderTaken(it.id, url.searchParams.get('path')); } else this.box.remove(it.id);
+        return this._err(s, 410, 'gone');
+      }
       s.writeHead(200, {
         'Content-Type': 'application/octet-stream', 'Content-Length': st.size,
-        'X-Name': encodeURIComponent(it.name), 'Cache-Control': 'no-store'
+        'X-Name': encodeURIComponent(name), 'Cache-Control': 'no-store'
       });
-      const rs = fs.createReadStream(it.path);
+      const rs = fs.createReadStream(src);
       it._stream = rs; it.status = 'sending'; it.progress = 0;
       let sent = 0;
       rs.on('data', (c) => { sent += c.length; it.progress = st.size ? sent / st.size : 1; this.box.progressChanged(); });
@@ -228,7 +257,10 @@ class Server extends EventEmitter {
     // điện thoại báo đã lấy xong -> xoá khỏi hộp
     if ((m = p.match(/^\/api\/ack\/([0-9a-f]+)$/)) && q.method === 'POST') {
       const it = this.box.get(m[1]);
-      if (it && it.dir === 'toPhone') { this.box.remove(it.id); this.emit('taken', it); }
+      if (it && it.dir === 'toPhone') {
+        if (it.kind === 'folder' && url.searchParams.has('path')) this.box.folderTaken(it.id, url.searchParams.get('path'));
+        else { this.box.remove(it.id); this.emit('taken', it); }
+      }
       return this._json(s, 200, { ok: true });
     }
 

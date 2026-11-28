@@ -23,7 +23,9 @@ const EXT = {
   zip: 'zip rar 7z tar gz',
   psd: 'psd ai kra clip spine skel atlas fbx blend max ma mb obj'
 };
+const FOLDER_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
 function ftOf(kind, name, text) {
+  if (kind === 'folder') return { cls: 'dir', label: FOLDER_SVG };
   if (kind === 'text') return { cls: 'txt', label: /^https?:\/\/\S+$/i.test((text || name || '').trim()) ? 'LINK' : 'TXT' };
   const ext = (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
   let cls = 'doc';
@@ -68,9 +70,24 @@ function renderList(container, items, build, emptyHtml) {
 }
 
 const X = '<svg><use href="#i-x"/></svg>';
+const CHEV = '<svg class="chev"><use href="#i-chev"/></svg>';
+function folderTxt(it) { return `Thư mục · ${(it.files || []).length || it.count || 0} file · ${fmtSize(it.size)}`; }
+// phần bấm được để mở thư mục: icon + tên + mũi tên
+function openPart(ft, it, sub, bar) {
+  return `<button class="open" data-act="open"><div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm">${esc(it.name)}</div><div class="sub num">${esc(sub)}</div>${bar || ''}</div>${CHEV}</button>`;
+}
 function buildGet(it) {
   const ft = ftOf(it.kind, it.name, it.text);
   const dl = local.downloads[it.id];
+  if (it.kind === 'folder') {
+    let sub = folderTxt(it), bar = '', right = `<button class="take" data-act="take">Lấy về</button>`;
+    if (dl != null) {
+      sub = dl < 0 ? 'Thư mục · Chờ tải…' : `Thư mục · Đang tải ${Math.round(dl * 100)}%`;
+      bar = `<div class="prog"><i style="width:${(Math.max(0, dl) * 100).toFixed(1)}%"></i></div>`;
+      right = `<button class="x" data-act="canceldl" aria-label="Hủy">${X}</button>`;
+    }
+    return openPart(ft, it, sub, bar) + right;
+  }
   let sub = it.kind === 'text' ? (ft.label === 'LINK' ? 'Link' : 'Chữ') + ' · từ PC' : fmtSize(it.size) + ' · từ PC';
   let right = `<button class="take" data-act="take">${it.kind === 'text' ? 'Sao chép' : 'Lấy về'}</button>`;
   let bar = '';
@@ -86,10 +103,12 @@ function buildGet(it) {
 function buildPut(it) {
   const ft = ftOf(it.kind, it.name, it.text);
   if (it._local) {
-    const sub = it.status === 'queued' ? `${fmtSize(it.size)} · Chờ gửi` : `${it.kind === 'text' ? 'Chữ' : fmtSize(it.size)} · Đang gửi ${Math.round(it.progress * 100)}%`;
+    const what = it.kind === 'text' ? 'Chữ' : it.kind === 'folder' ? `Thư mục · ${it.count} file · ${fmtSize(it.size)}` : fmtSize(it.size);
+    const sub = it.status === 'queued' ? `${what} · Chờ gửi` : `${what} · Đang gửi ${Math.round(it.progress * 100)}%`;
     return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm">${esc(it.name)}</div><div class="sub num">${esc(sub)}</div>
       <div class="prog"><i style="width:${(it.progress * 100).toFixed(1)}%"></i></div></div><button class="x" data-act="cancelup" aria-label="Hủy">${X}</button>`;
   }
+  if (it.kind === 'folder') return openPart(ft, it, folderTxt(it) + ' · Chờ PC lấy') + `<button class="x" data-act="remove" aria-label="Xóa">${X}</button>`;
   const kind = it.kind === 'text' ? (ft.label === 'LINK' ? 'Link' : 'Chữ') : fmtSize(it.size);
   return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm">${esc(it.name)}</div><div class="sub num">${kind} · Chờ PC lấy</div></div>
     <button class="x" data-act="remove" aria-label="Xóa">${X}</button>`;
@@ -126,8 +145,89 @@ function render() {
     const n = b.dataset.clear === 'toPhone' ? get.length : put.length;
     b.hidden = !n; if (!n) disarm(b);
   }
+  renderBrowser();
   $('#btnTakeAll').disabled = !get.some(i => local.downloads[i.id] == null) || conn.status !== 'connected';
 }
+
+// ---------- duyệt bên trong thư mục ----------
+let br = null; // { id, list: 'get' | 'put', prefix: 'a/b/' }
+function brItem() {
+  if (!br) return null;
+  return (br.list === 'get' ? box.toPhone : box.toPC).find(i => i.id === br.id && i.kind === 'folder') || null;
+}
+function openBrowser(id, list) {
+  br = { id, list, prefix: '' };
+  $('#browser').classList.add('open'); $('#browser').setAttribute('aria-hidden', 'false');
+  $('#brList').innerHTML = '';
+  renderBrowser();
+}
+function closeBrowser() {
+  br = null;
+  $('#browser').classList.remove('open'); $('#browser').setAttribute('aria-hidden', 'true');
+}
+function browserUp() {
+  if (!br) return;
+  if (!br.prefix) { closeBrowser(); return; }
+  br.prefix = br.prefix.replace(/[^/]+\/$/, '');
+  $('#brList').innerHTML = '';
+  renderBrowser();
+}
+// các file nằm dưới thư mục con đang xem
+function filesUnder(it, prefix) { return (it.files || []).filter(f => f.path.startsWith(prefix)); }
+function renderBrowser() {
+  if (!br) return;
+  const it = brItem();
+  if (!it) { closeBrowser(); return; }
+  const under = filesUnder(it, br.prefix);
+  if (!under.length && br.prefix) { br.prefix = ''; return renderBrowser(); }
+  const dirs = new Map(), files = [];
+  for (const f of under) {
+    const rest = f.path.slice(br.prefix.length);
+    const i = rest.indexOf('/');
+    if (i < 0) files.push({ ...f, name: rest });
+    else {
+      const d = rest.slice(0, i), o = dirs.get(d) || { count: 0, size: 0 };
+      o.count++; o.size += f.size; dirs.set(d, o);
+    }
+  }
+  const dl = local.downloads[it.id];
+  const busy = dl != null;
+  const canTake = br.list === 'get';
+  const rows = [
+    ...[...dirs.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, o]) => ({ id: 'd:' + name, dir: true, name, count: o.count, size: o.size })),
+    ...files.sort((a, b) => a.name.localeCompare(b.name)).map(f => ({ id: 'f:' + f.path, path: f.path, name: f.name, size: f.size }))
+  ];
+  renderList($('#brList'), rows, (r) => {
+    if (r.dir) return `<button class="open" data-dir="${esc(r.name)}"><div class="ft dir">${FOLDER_SVG}</div><div class="meta"><div class="nm">${esc(r.name)}</div><div class="sub num">${r.count} file · ${fmtSize(r.size)}</div></div>${CHEV}</button>`;
+    const ft = ftOf('file', r.name);
+    return `<div class="ft ${ft.cls}">${ft.label}</div><div class="meta"><div class="nm">${esc(r.name)}</div><div class="sub num">${fmtSize(r.size)}</div></div>` +
+      (canTake ? `<button class="take" data-file="${esc(r.path)}" ${busy ? 'disabled' : ''}>Lấy về</button>` : '');
+  }, '<h4>Thư mục trống</h4>');
+  $('#brTitle').textContent = br.prefix ? br.prefix.slice(0, -1).split('/').pop() : it.name;
+  $('#brPath').textContent = (it.name + '/' + br.prefix).replace(/\/$/, '').split('/').join(' › ') + ` · ${under.length} file · ${fmtSize(under.reduce((a, f) => a + f.size, 0))}`;
+  $('#brBottom').hidden = !canTake;
+  $('#brTakeAll').disabled = busy || conn.status !== 'connected';
+  $('#brTakeTxt').textContent = br.prefix ? `Lấy thư mục con này (${under.length} file)` : `Lấy cả thư mục (${under.length} file)`;
+  $('#brProg').hidden = !busy;
+  if (busy) {
+    $('#brProgTxt').textContent = dl < 0 ? 'Chờ tải…' : `Đang tải ${Math.round(dl * 100)}%`;
+    $('#brProgBar').style.width = (Math.max(0, dl) * 100).toFixed(1) + '%';
+  }
+}
+$('#brBack').onclick = browserUp;
+$('#brList').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-dir]');
+  if (d && br) { br.prefix += d.dataset.dir + '/'; $('#brList').innerHTML = ''; renderBrowser(); return; }
+  const f = e.target.closest('[data-file]');
+  if (f && br) { local.downloads[br.id] = -1; N.takeFolder(br.id, JSON.stringify([f.dataset.file])); render(); }
+});
+$('#brTakeAll').onclick = () => {
+  const it = brItem(); if (!it) return;
+  local.downloads[it.id] = -1;
+  N.takeFolder(it.id, JSON.stringify(filesUnder(it, br.prefix).map(f => f.path)));
+  render();
+};
+$('#brCancel').onclick = () => { if (br) N.cancelDownload(br.id); };
 
 // ---------- tab ----------
 function setTab(p) {
@@ -142,15 +242,17 @@ $('#seg').addEventListener('click', (e) => { const b = e.target.closest('button'
 $('#listGet').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('.item').dataset.id;
+  if (b.dataset.act === 'open') { openBrowser(id, 'get'); return; }
   if (b.dataset.act === 'take') {
     const it = box.toPhone.find(i => i.id === id);
-    if (it && it.kind !== 'text') { local.downloads[id] = -1; render(); }
+    if (it && it.kind !== 'text') { local.downloads[id] = -1; render(); }  // file hoặc thư mục
     N.take(id);
   } else if (b.dataset.act === 'canceldl') N.cancelDownload(id);
 });
 $('#listPut').addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('.item').dataset.id;
+  if (b.dataset.act === 'open') { openBrowser(id, 'put'); return; }
   if (b.dataset.act === 'cancelup') N.cancelUpload(id);
   else if (b.dataset.act === 'remove') N.removeRemote(id);
 });
@@ -168,6 +270,7 @@ document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => {
   N.clearAll(b.dataset.clear);
 });
 $('#btnPick').onclick = () => N.pickFiles();
+$('#btnPickDir').onclick = () => N.pickFolder();
 $('#btnText').onclick = () => N.readClipboard();
 $('#btnSendText').onclick = () => {
   const t = $('#inText').value;
@@ -200,6 +303,7 @@ document.querySelectorAll('.scrim').forEach(s => {
 window.onBack = () => {
   const s = [...document.querySelectorAll('.scrim')].reverse().find(x => x.classList.contains('open'));
   if (s) { closeSheet(s); return true; }
+  if (br) { browserUp(); return true; }
   if (!$('#mainScreen').hidden && window.innerWidth < 600 && $('#seg').classList.contains('right')) { setTab('get'); return true; }
   return false;
 };
@@ -279,6 +383,9 @@ function makeMock() {
   let mbox = {
     toPhone: [
       { id: 'a1', kind: 'text', name: 'Ghi chú: sửa lại timing tay trái frame 12–18', text: 'Ghi chú: sửa lại timing tay trái frame 12–18', size: 60, status: 'ready' },
+      { id: 'a4', kind: 'folder', name: 'boss_spine_pack', size: 38 * 1024 ** 2, status: 'ready', files: [
+        { path: 'boss.json', size: 820 * 1024 }, { path: 'boss.atlas', size: 4 * 1024 }, { path: 'images/boss.png', size: 21 * 1024 ** 2 },
+        { path: 'images/fx/glow.png', size: 3 * 1024 ** 2 }, { path: 'images/fx/smoke_01.png', size: 2 * 1024 ** 2 }, { path: 'ref/concept_boss_final.psd', size: 12 * 1024 ** 2 }] },
       { id: 'a2', kind: 'file', name: 'char_idle_v3.psd', size: 248 * 1024 ** 2, status: 'ready' },
       { id: 'a3', kind: 'file', name: 'spine_export_boss.zip', size: 96 * 1024 ** 2, status: 'ready' }],
     toPC: [
@@ -299,6 +406,16 @@ function makeMock() {
       mbox = { ...mbox, toPhone: mbox.toPhone.filter(i => i.id !== id) };
       setTimeout(() => { send('local', { uploads: [], downloads: {} }); send('box', mbox); send('toast', it.kind === 'text' ? { msg: 'Đã sao chép · đã xóa khỏi hộp' } : { msg: 'Đã lưu vào Download/MSync · đã xóa khỏi hộp', label: 'Mở', uri: 'x' }); }, 600);
     },
+    takeFolder(id, json) {
+      const paths = JSON.parse(json);
+      const it = mbox.toPhone.find(i => i.id === id); if (!it) return;
+      setTimeout(() => {
+        const files = it.files.filter(f => !paths.includes(f.path));
+        mbox = { ...mbox, toPhone: files.length ? mbox.toPhone.map(i => i.id === id ? { ...i, files, size: files.reduce((a, f) => a + f.size, 0) } : i) : mbox.toPhone.filter(i => i.id !== id) };
+        send('local', { uploads: [], downloads: {} }); send('box', mbox); send('toast', { msg: `Đã lưu ${paths.length} file vào Download/MSync/${it.name}`, label: 'Mở', uri: 'downloads' });
+      }, 700);
+    },
+    pickFolder() { toast('(giả lập) mở chọn thư mục'); },
     takeAll() { mbox.toPhone.map(i => i.id).forEach(id => this.take(id)); },
     clearAll(dir) { if (dir === 'toPhone') mbox = { ...mbox, toPhone: [] }; else { mbox = { ...mbox, toPC: [] }; send('local', { uploads: [], downloads: {} }); } send('box', mbox); send('toast', { msg: 'Đã xóa khỏi hộp' }); },
     removeRemote(id) { mbox = { ...mbox, toPC: mbox.toPC.filter(i => i.id !== id) }; send('box', mbox); },

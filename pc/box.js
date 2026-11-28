@@ -16,6 +16,33 @@ function safeName(name) {
   return n.slice(0, 180);
 }
 
+// đường dẫn tương đối an toàn trong thư mục (bỏ .., ký tự lạ)
+function safeRel(rel) {
+  const parts = String(rel || '').split(/[\\/]+/).filter(x => x && x !== '.' && x !== '..').map(safeName);
+  if (!parts.length) throw new Error('badpath');
+  return parts.join('/');
+}
+
+// liệt kê mọi file trong 1 thư mục (bỏ qua link tắt)
+function walkDir(root) {
+  const out = [];
+  const stack = [''];
+  while (stack.length) {
+    const rel = stack.pop();
+    let ents = [];
+    try { ents = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) {
+      const r = rel ? rel + '/' + e.name : e.name;
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) stack.push(r);
+      else if (e.isFile()) {
+        try { out.push({ path: r, size: fs.statSync(path.join(root, r)).size }); } catch {}
+      }
+    }
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
 function uniquePath(dir, name) {
   let p = path.join(dir, name);
   if (!fs.existsSync(p)) return p;
@@ -43,7 +70,7 @@ class Box extends EventEmitter {
     let list = [];
     try { list = JSON.parse(fs.readFileSync(this.metaFile, 'utf8')); } catch { list = []; }
     for (const it of list) {
-      if (it.kind === 'file') {
+      if (it.kind === 'file' || it.kind === 'folder') {
         if (it.status !== 'ready') { this._unlinkOwned(it); continue; } // upload dở dang
         if (!fs.existsSync(it.path)) continue;
       }
@@ -53,13 +80,13 @@ class Box extends EventEmitter {
     // dọn file mồ côi trong thư mục hộp
     const known = new Set([...this.items.values()].filter(i => i.owned).map(i => path.basename(i.path)));
     for (const f of fs.readdirSync(this.filesDir)) {
-      if (!known.has(f)) { try { fs.rmSync(path.join(this.filesDir, f), { force: true }); } catch {} }
+      if (!known.has(f)) { try { fs.rmSync(path.join(this.filesDir, f), { force: true, recursive: true }); } catch {} }
     }
     this._saveNow();
   }
 
   _saveNow() {
-    const list = [...this.items.values()].map(({ progress, _stream, received, ...rest }) => rest);
+    const list = [...this.items.values()].map(({ progress, _stream, received, _sentBase, ...rest }) => rest);
     try { fs.writeFileSync(this.metaFile, JSON.stringify(list)); } catch {}
   }
 
@@ -80,7 +107,7 @@ class Box extends EventEmitter {
 
   used() {
     let n = 0;
-    for (const it of this.items.values()) n += it.kind === 'file' ? (it.size || 0) : Buffer.byteLength(it.text || '');
+    for (const it of this.items.values()) n += it.kind === 'text' ? Buffer.byteLength(it.text || '') : (it.size || 0);
     return n;
   }
 
@@ -91,6 +118,7 @@ class Box extends EventEmitter {
   publicItem(it) {
     const o = { id: it.id, dir: it.dir, kind: it.kind, name: it.name, size: it.size, created: it.created, status: it.status, progress: it.progress || 0 };
     if (it.kind === 'text') o.text = it.text;
+    if (it.kind === 'folder') o.files = it.files.map(f => ({ path: f.path, size: f.size }));
     return o;
   }
 
@@ -122,6 +150,65 @@ class Box extends EventEmitter {
     return it;
   }
 
+  // PC gửi cả thư mục (tham chiếu, không chép; thư mục gốc giữ nguyên)
+  addPcFolder(dirPath) {
+    const files = walkDir(dirPath);
+    if (!files.length) throw new Error('emptydir');
+    const size = files.reduce((a, f) => a + f.size, 0);
+    if (!this.fits(size)) throw new Error('full');
+    const it = { id: uid(), dir: 'toPhone', kind: 'folder', name: path.basename(dirPath) || 'Thư mục', size, path: dirPath, owned: false, files, created: Date.now(), status: 'ready' };
+    this.items.set(it.id, it); this.changed();
+    return it;
+  }
+
+  // điện thoại báo sắp gửi 1 thư mục: { name, files:[{path,size}] }
+  beginFolder(name, files) {
+    const list = [];
+    const seen = new Set();
+    for (const f of files || []) {
+      const p = safeRel(f.path); const size = Math.max(0, Number(f.size) || 0);
+      if (seen.has(p.toLowerCase())) continue; seen.add(p.toLowerCase());
+      list.push({ path: p, size, done: false });
+    }
+    if (!list.length) throw new Error('emptydir');
+    const size = list.reduce((a, f) => a + f.size, 0);
+    if (!this.fits(size)) throw new Error('full');
+    const id = uid();
+    const root = path.join(this.filesDir, id);
+    fs.mkdirSync(root, { recursive: true });
+    const it = { id, dir: 'toPC', kind: 'folder', name: safeName(name || 'Thư mục'), size, path: root, owned: true, files: list, created: Date.now(), status: 'uploading', received: 0 };
+    this.items.set(id, it); this.changed();
+    return it;
+  }
+
+  folderFile(it, rel) {
+    const p = safeRel(rel);
+    const f = it.files.find(x => x.path === p);
+    if (!f) throw new Error('notinfolder');
+    return { f, abs: path.join(it.path, ...p.split('/')) };
+  }
+
+  // 1 file trong thư mục điện thoại gửi đã nhận xong
+  folderFileDone(it, f) {
+    f.done = true;
+    if (it.files.every(x => x.done)) {
+      it.status = 'ready'; it.progress = 0; delete it.received;
+      for (const x of it.files) delete x.done;
+      this.changed();
+      this.emit('received', it);
+    } else this.progressChanged();
+  }
+
+  // điện thoại đã lấy 1 file trong thư mục PC gửi -> bỏ khỏi danh sách
+  folderTaken(id, rel) {
+    const it = this.items.get(id); if (!it || it.kind !== 'folder') return;
+    let p; try { p = safeRel(rel); } catch { return; }
+    const i = it.files.findIndex(x => x.path === p); if (i < 0) return;
+    it.size -= it.files[i].size;
+    it.files.splice(i, 1);
+    if (!it.files.length) this.remove(id); else this.changed();
+  }
+
   addText(dir, text) {
     text = String(text || '');
     if (!text.trim()) throw new Error('empty');
@@ -150,7 +237,7 @@ class Box extends EventEmitter {
 
   _unlinkOwned(it) {
     if (!it || !it.owned || !it.path) return;
-    const rm = (n) => { try { fs.rmSync(it.path, { force: true }); } catch { if (n < 5) setTimeout(() => rm(n + 1), 1000); } };
+    const rm = (n) => { try { fs.rmSync(it.path, { force: true, recursive: true }); } catch { if (n < 5) setTimeout(() => rm(n + 1), 1000); } };
     rm(0);
   }
 
@@ -178,11 +265,14 @@ class Box extends EventEmitter {
   // PC lấy 1 file điện thoại gửi: chuyển vào thư mục lưu, rồi xoá khỏi hộp
   takeFile(id, saveDir) {
     const it = this.items.get(id);
-    if (!it || it.dir !== 'toPC' || it.kind !== 'file' || it.status !== 'ready') throw new Error('notready');
+    if (!it || it.dir !== 'toPC' || (it.kind !== 'file' && it.kind !== 'folder') || it.status !== 'ready') throw new Error('notready');
     fs.mkdirSync(saveDir, { recursive: true });
     const dest = uniquePath(saveDir, safeName(it.name));
     try { fs.renameSync(it.path, dest); }
-    catch { fs.copyFileSync(it.path, dest); fs.rmSync(it.path, { force: true }); }
+    catch {
+      if (it.kind === 'folder') { fs.cpSync(it.path, dest, { recursive: true }); fs.rmSync(it.path, { force: true, recursive: true }); }
+      else { fs.copyFileSync(it.path, dest); fs.rmSync(it.path, { force: true }); }
+    }
     this.items.delete(id); this.changed();
     return dest;
   }
@@ -198,4 +288,4 @@ class Box extends EventEmitter {
   }
 }
 
-module.exports = { Box, safeName, uniquePath, LIMIT };
+module.exports = { Box, safeName, safeRel, uniquePath, walkDir, LIMIT };

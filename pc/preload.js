@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('msync', {
   onPaired: on('paired'),
   onUpdate: on('update'),
   pickFiles: () => ipcRenderer.invoke('pick-files'),
+  pickFolder: () => ipcRenderer.invoke('pick-folder'),
   addPaths: (p) => ipcRenderer.invoke('add-paths', p),
   pathForFile: (f) => { try { return webUtils.getPathForFile(f); } catch { return ''; } },
   addText: (t) => ipcRenderer.invoke('add-text', t),
