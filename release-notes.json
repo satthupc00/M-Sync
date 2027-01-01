@@ -1,0 +1,11 @@
+{
+  "version": "1.0.6",
+  "date": "2027-01-01",
+  "new": [],
+  "improved": [
+    "Đổi tên app thành M Sync, dữ liệu và cài đặt cũ giữ nguyên",
+    "App chỉ kiểm tra bản mới khi bạn bấm nút kiểm tra cập nhật, không tự hiện thông báo",
+    "Gọn hơn: bỏ bảng What's new"
+  ],
+  "fixed": []
+}

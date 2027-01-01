@@ -292,7 +292,7 @@ class Engine(private val ctx: Context) {
     /** qr: msync://pair?h=ip1,ip2&p=47800&c=123456&id=pcid&n=name */
     fun pairFromQr(qr: String) {
         val u = try { Uri.parse(qr) } catch (_: Exception) { null }
-        if (u == null || u.scheme != "msync" || u.host != "pair") { emit("pairError", JSONObject().put("msg", "Mã QR này không phải của MSync")); return }
+        if (u == null || u.scheme != "msync" || u.host != "pair") { emit("pairError", JSONObject().put("msg", "Mã QR này không phải của M Sync")); return }
         val hosts = (u.getQueryParameter("h") ?: "").split(",").filter { it.isNotBlank() }
         val p = u.getQueryParameter("p")?.toIntOrNull() ?: 47800
         val code = u.getQueryParameter("c") ?: ""
@@ -309,7 +309,7 @@ class Engine(private val ctx: Context) {
 
     private fun pair(hosts: List<String>, p: Int, code: String, qrPcId: String) {
         io.execute {
-            var lastErr = "Không kết nối được PC. Kiểm tra 2 máy cùng wifi và app MSync trên PC đang mở."
+            var lastErr = "Không kết nối được PC. Kiểm tra 2 máy cùng wifi và app M Sync trên PC đang mở."
             for (h in hosts) {
                 try {
                     val c = (URL("http://$h:$p/api/pair").openConnection() as HttpURLConnection).apply {
@@ -492,7 +492,7 @@ class Engine(private val ctx: Context) {
                 for (f in up.files) arr.put(JSONObject().put("path", f.path).put("size", f.size))
                 val (code, body) = request("POST", "/api/folder", JSONObject().put("name", up.name).put("files", arr), readTimeout = 30000)
                 // PC chạy bản cũ (chưa có tính năng nhận thư mục)
-                if (code == 404) throw Exception("MSync trên PC là bản cũ, chưa nhận được thư mục. Trên PC bấm nút cập nhật (mũi tên xoay) rồi gửi lại.")
+                if (code == 404) throw Exception("M Sync trên PC là bản cũ, chưa nhận được thư mục. Trên PC bấm nút cập nhật (mũi tên xoay) rồi gửi lại.")
                 if (code != 200) throw Exception(errMsg(code, body))
                 up.remoteId = JSONObject(body).getString("id")
                 var done = 0L
@@ -535,7 +535,7 @@ class Engine(private val ctx: Context) {
     // lỗi mạng -> câu dễ hiểu
     private fun friendly(e: Exception): String = when (e) {
         is java.net.ConnectException, is java.net.SocketTimeoutException, is java.net.NoRouteToHostException ->
-            "không kết nối được PC. Kiểm tra 2 máy cùng wifi và MSync trên PC đang mở"
+            "không kết nối được PC. Kiểm tra 2 máy cùng wifi và M Sync trên PC đang mở"
         is java.net.SocketException -> "mất kết nối với PC giữa chừng"
         else -> e.message ?: "lỗi mạng"
     }

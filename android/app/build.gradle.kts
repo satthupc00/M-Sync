@@ -49,15 +49,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
 
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/msyncAssets"))
 }
-
-// chép whatsnew.json của bản PC vào app Android để hai bên luôn giống nhau
-val copyWhatsNew by tasks.registering(Copy::class) {
-    from(rootProject.file("../pc/whatsnew.json"))
-    into(layout.buildDirectory.dir("generated/msyncAssets/www"))
-}
-tasks.named("preBuild") { dependsOn(copyWhatsNew) }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")

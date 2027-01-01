@@ -1,4 +1,4 @@
-/* MSync PC - giao diện */
+/* M Sync PC - giao diện */
 const api = window.msync;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,7 +133,7 @@ function render() {
   const on = devs.filter(d => d.online);
   $('#devList').innerHTML = devs.length ? devs.map(d => `<div class="dev ${d.online ? 'on' : ''}">${ICON_PHONE}<div class="meta"><b>${esc(d.name)}</b>
       <small><i></i>${d.online ? 'Đã kết nối' + (d.ip ? ' · ' + esc(d.ip) : '') : 'Chưa kết nối'}</small></div></div>`).join('')
-    : '<div class="nodev">Chưa ghép điện thoại nào. Bấm nút dưới, rồi dùng app MSync trên điện thoại quét mã QR.</div>';
+    : '<div class="nodev">Chưa ghép điện thoại nào. Bấm nút dưới, rồi dùng app M Sync trên điện thoại quét mã QR.</div>';
   const conn = $('#conn');
   conn.classList.toggle('on', on.length > 0);
   $('#connTxt').textContent = on.length ? `${on.map(d => d.name).join(', ')} · đã kết nối` : (devs.length ? 'Điện thoại chưa kết nối' : 'Chưa ghép điện thoại');
@@ -259,7 +259,7 @@ async function openPair() {
   const ips = p.ips.length ? p.ips : ['(không tìm thấy mạng)'];
   body.innerHTML = `
     <div class="qrbox"><img src="${p.qr}" alt="Mã QR ghép điện thoại">
-      <ol class="steps"><li>Mở app <b>MSync</b> trên điện thoại</li><li>Bấm <b>Quét mã QR</b> và hướng camera vào mã này</li><li>Xong! Lần sau 2 máy tự tìm thấy nhau</li></ol></div>
+      <ol class="steps"><li>Mở app <b>M Sync</b> trên điện thoại</li><li>Bấm <b>Quét mã QR</b> và hướng camera vào mã này</li><li>Xong! Lần sau 2 máy tự tìm thấy nhau</li></ol></div>
     <div><div class="muted" style="font-size:12px;margin-bottom:2px">Hoặc nhập tay trên điện thoại:</div>
       <div class="row"><span class="code">${p.code}</span><span class="addr num">${esc(ips[0])}${p.port !== 47800 ? ':' + p.port : ''}</span></div>
       ${ips.length > 1 ? `<div class="addr">Địa chỉ khác: ${ips.slice(1).map(esc).join(', ')}</div>` : ''}</div>
@@ -296,15 +296,6 @@ function syncClean(v) { $('#swClean').checked = v; $('#swClean2').checked = v; a
 $('#swClean').onchange = (e) => syncClean(e.target.checked);
 $('#swClean2').onchange = (e) => syncClean(e.target.checked);
 
-$('#btnWhatsNew').onclick = async () => {
-  const w = await api.whatsnew();
-  const d = w && w.date ? w.date.split('-').reverse().join('/') : '';
-  const sec = (title, arr) => arr && arr.length ? `<h6>${title}</h6><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-  const upd = (lastUpd.state === 'available' || lastUpd.state === 'ready') ? `<div class="row" style="margin-top:12px"><span class="muted">Có bản mới v${esc(lastUpd.version)}</span><button class="btn primary" id="wnUpd">Cập nhật</button></div>` : '';
-  $('#wnBody').innerHTML = w ? `<div class="wn-ver num">v${esc(w.version)} · ${d}</div>${sec('Mới', w.new)}${sec('Cải thiện', w.improved)}${sec('Sửa lỗi', w.fixed)}${upd}` : 'Không có thông tin';
-  const wu = $('#wnUpd'); if (wu) wu.onclick = () => api.updateInstall();
-  openModal($('#mWhatsNew'));
-};
 
 // ---------- cập nhật ----------
 let lastUpd = { state: 'idle' }, manualCheck = false;

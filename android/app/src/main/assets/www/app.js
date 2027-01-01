@@ -1,4 +1,4 @@
-/* MSync Android - giao diện (chạy trong WebView, nói chuyện với Kotlin qua window.MSyncNative) */
+/* M Sync Android - giao diện (chạy trong WebView, nói chuyện với Kotlin qua window.MSyncNative) */
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const N = window.MSyncNative || makeMock();
@@ -133,13 +133,13 @@ function render() {
     pill.className = 'pill wait'; pill.textContent = 'Đang tìm';
     const names = (conn.pcs || []).map(p => p.name);
     $('#pcName').textContent = names.length > 1 ? 'Đang tìm PC…' : (conn.pcName || 'PC');
-    $('#pcSub').textContent = names.length > 1 ? names.join(', ') + ' · mở MSync trên PC' : 'Mở MSync trên PC, 2 máy cùng wifi';
+    $('#pcSub').textContent = names.length > 1 ? names.join(', ') + ' · mở M Sync trên PC' : 'Mở M Sync trên PC, 2 máy cùng wifi';
   }
 
   const get = box.toPhone;
   const put = [...local.uploads.map(u => ({ ...u, _local: true })), ...box.toPC.filter(i => i.status === 'ready')];
   renderList($('#listGet'), get, buildGet, '<h4>Chưa có gì để lấy</h4>File và chữ PC gửi sang sẽ hiện ở đây');
-  renderList($('#listPut'), put, buildPut, '<h4>Chưa gửi gì</h4>Chọn file, dán chữ, hoặc bấm Chia sẻ → MSync trong app khác');
+  renderList($('#listPut'), put, buildPut, '<h4>Chưa gửi gì</h4>Chọn file, dán chữ, hoặc bấm Chia sẻ → M Sync trong app khác');
   $('#tabGet').textContent = `Lấy về (${get.length})`;
   $('#tabPut').textContent = `Gửi lên PC (${put.length})`;
   $('#cntGet').textContent = get.length; $('#cntPut').textContent = put.length;
@@ -326,16 +326,6 @@ $('#btnSettings').onclick = () => {
   renderPcList();
   openSheet($('#sSettings'));
 };
-$('#btnWhatsNew').onclick = async () => {
-  let w = null;
-  try { w = await (await fetch('whatsnew.json', { cache: 'no-store' })).json(); } catch {}
-  const d = w && w.date ? w.date.split('-').reverse().join('/') : '';
-  const sec = (title, arr) => arr && arr.length ? `<h6>${title}</h6><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-  const more = (upd.state === 'available') ? `<div class="setrow" style="margin-top:10px"><span class="muted">Có bản mới v${esc(upd.version)}</span><button class="btn danger" id="wnUpd">Cập nhật</button></div>` : '';
-  $('#wnBody').innerHTML = w ? `<div class="wn-ver num">v${esc(w.version)} · ${d}</div>${sec('Mới', w.new)}${sec('Cải thiện', w.improved)}${sec('Sửa lỗi', w.fixed)}${more}` : 'Không có thông tin';
-  const wu = $('#wnUpd'); if (wu) wu.onclick = () => N.installUpdate();
-  openSheet($('#sWhatsNew'));
-};
 
 // ---------- cập nhật ----------
 function renderUpd() {
@@ -349,7 +339,7 @@ function renderUpd() {
     case 'latest': b.classList.add('latest-ok'); if (manualCheck) toast('Đang dùng bản mới nhất'); break;
     case 'available':
       b.classList.add('avail');
-      $('#updTxt').textContent = upd.needPermission ? 'Cho phép MSync cài app, rồi bấm lại' : `Có bản mới v${upd.version}`;
+      $('#updTxt').textContent = upd.needPermission ? 'Cho phép M Sync cài app, rồi bấm lại' : `Có bản mới v${upd.version}`;
       $('#updGo').textContent = 'Cập nhật'; $('#updGo').disabled = false; break;
     case 'downloading': b.classList.add('checking'); $('#updTxt').textContent = `Đang tải bản mới… ${upd.percent || 0}%`; $('#updGo').disabled = true; break;
     case 'ready': $('#updTxt').textContent = `Bản v${upd.version} đã tải xong`; $('#updGo').textContent = 'Cài đặt'; $('#updGo').disabled = false; break;

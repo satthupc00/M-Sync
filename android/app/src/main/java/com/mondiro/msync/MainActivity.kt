@@ -111,7 +111,6 @@ class MainActivity : ComponentActivity() {
             askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         handleShare(intent)
-        if (savedInstanceState == null) updater.check()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -172,7 +171,7 @@ class MainActivity : ComponentActivity() {
         }
         @JavascriptInterface fun scanQr() {
             runOnUiThread {
-                scanQr.launch(ScanOptions().setPrompt("Hướng camera vào mã QR trên app MSync của PC").setBeepEnabled(false).setOrientationLocked(false).setDesiredBarcodeFormats(ScanOptions.QR_CODE))
+                scanQr.launch(ScanOptions().setPrompt("Hướng camera vào mã QR trên app M Sync của PC").setBeepEnabled(false).setOrientationLocked(false).setDesiredBarcodeFormats(ScanOptions.QR_CODE))
             }
         }
         @JavascriptInterface fun pairManual(addr: String, code: String) = engine.pairManual(addr, code)

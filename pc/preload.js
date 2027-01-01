@@ -27,7 +27,6 @@ contextBridge.exposeInMainWorld('msync', {
   pairStart: () => ipcRenderer.invoke('pair-start'),
   pairStop: () => ipcRenderer.invoke('pair-stop'),
   unpair: (id) => ipcRenderer.invoke('unpair', id),
-  whatsnew: () => ipcRenderer.invoke('whatsnew'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
   updateState: () => ipcRenderer.invoke('update-state')

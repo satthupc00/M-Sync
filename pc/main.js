@@ -1,4 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Tray, Menu, nativeImage, Notification, screen } = require('electron');
+// Giữ thư mục dữ liệu từ trước khi đổi tên app, để không mất cài đặt và dữ liệu cũ (KEEP-OLD)
+app.setPath('userData', require('path').join(app.getPath('appData'), 'MSync')); // KEEP-OLD
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -8,7 +10,7 @@ const QRCode = require('qrcode');
 const { Box } = require('./box');
 const { Server, lanIps } = require('./server');
 
-const APP_TITLE = 'MSync';
+const APP_TITLE = 'M Sync';
 const HEADER_H = 58;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -65,7 +67,7 @@ server.on('received', (it) => {
     if (win && win.isVisible() && win.isFocused()) return;
     if (!Notification.isSupported()) return;
     const n = new Notification({
-      title: 'MSync',
+      title: 'M Sync',
       body: list.length === 1 ? `Điện thoại gửi: ${list[0].kind === 'text' ? 'đoạn chữ' : list[0].name}` : `Điện thoại gửi ${list.length} món`,
       icon: path.join(__dirname, 'build', 'icon.png')
     });
@@ -123,14 +125,14 @@ function updateTray() {
   if (!tray) return;
   const s = box.snapshot();
   const n = s.toPC.filter(i => i.status === 'ready').length;
-  tray.setToolTip(n ? `MSync · ${n} món chờ lấy` : 'MSync');
+  tray.setToolTip(n ? `M Sync · ${n} món chờ lấy` : 'M Sync');
 }
 
 function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'tray.png'));
   tray = new Tray(icon.isEmpty() ? nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }) : icon);
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Mở MSync', click: showWindow },
+    { label: 'Mở M Sync', click: showWindow },
     { type: 'separator' },
     { label: 'Thoát', click: () => { quitting = true; app.quit(); } }
   ]));
@@ -271,8 +273,6 @@ ipcMain.handle('unpair', (_e, id) => {
   saveSettings(); pushState();
 });
 
-ipcMain.handle('whatsnew', () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'whatsnew.json'), 'utf8')); } catch { return null; } });
-
 // ---------- tự cập nhật (GitHub Releases) ----------
 let updater = null, updState = { state: 'idle' }, installAfterDownload = false;
 function sendUpd(s) { updState = s; if (win && !win.isDestroyed()) win.webContents.send('update', s); }
@@ -314,10 +314,6 @@ app.whenReady().then(async () => {
   readWifi(); setInterval(readWifi, 60000);
   if (settings.autoClean) box.cleanup(DAY);
   setInterval(() => { if (settings.autoClean) box.cleanup(DAY); }, 10 * 60 * 1000);
-  if (updater) {
-    setTimeout(() => updater.checkForUpdates().catch(() => {}), 3000);
-    setInterval(() => updater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
-  }
 });
 
 app.on('before-quit', () => { quitting = true; });

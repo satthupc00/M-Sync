@@ -1,8 +1,8 @@
 {
   "name": "msync",
-  "productName": "MSync",
-  "version": "1.0.5",
-  "description": "MSync - hộp tạm chuyển file giữa PC và điện thoại",
+  "productName": "M Sync",
+  "version": "1.0.6",
+  "description": "M Sync - hộp tạm chuyển file giữa PC và điện thoại",
   "main": "main.js",
   "author": "Mondiro",
   "license": "UNLICENSED",
@@ -21,21 +21,49 @@
   },
   "build": {
     "appId": "com.mondiro.msync",
-    "productName": "MSync",
+    "productName": "M Sync",
     "copyright": "Created by Mondiro",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "box.js", "server.js", "whatsnew.json", "renderer/**", "build/icon.png", "build/tray.png", "package.json"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "box.js",
+      "server.js",
+      
+      "renderer/**",
+      "build/icon.png",
+      "build/tray.png",
+      "package.json"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
-      "artifactName": "MSync-Setup-${version}.${ext}"
+      "artifactName": "MSync-Setup-${version}.${ext}",
+      "executableName": "MSync"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "MSync",
+      "shortcutName": "M Sync",
       "deleteAppDataOnUninstall": false
     },
-    "publish": [{ "provider": "github", "owner": "satthupc00", "repo": "M-Sync", "releaseType": "release" }]
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "satthupc00",
+        "repo": "M-Sync",
+        "releaseType": "release"
+      }
+    ]
   }
 }

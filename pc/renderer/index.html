@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
-<title>MSync</title>
+<title>M Sync</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,7 +27,7 @@
   <header class="top">
     <div class="brand">
       <img class="brand-icon" src="../build/icon.png" alt="">
-      <div class="brand-name"><span><span class="m">M</span><span class="a">Sync</span></span><span class="latest" id="latestBadge" hidden>latest</span></div>
+      <div class="brand-name"><span><span class="m">M</span> <span class="a">Sync</span></span><span class="latest" id="latestBadge" hidden>latest</span></div>
     </div>
     <div class="conn no-drag" id="conn"><i></i><span id="connTxt">Chưa có điện thoại kết nối</span></div>
     <div class="tools">
@@ -111,21 +111,14 @@
       </div>
       <div class="group">
         <h5>Phiên bản</h5>
-        <div class="setrow"><span>MSync <b class="num" id="verTxt"></b></span>
-          <span style="display:flex;gap:6px"><button class="btn" id="btnWhatsNew"><svg><use href="#i-sparkles"/></svg>What's new</button>
-          <button class="btn" id="btnUpd2" title="Kiểm tra cập nhật"><svg><use href="#i-refresh"/></svg>Kiểm tra</button></span></div>
+        <div class="setrow"><span>M Sync <b class="num" id="verTxt"></b></span>
+          <span style="display:flex;gap:6px"><button class="btn" id="btnUpd2" title="Kiểm tra cập nhật"><svg><use href="#i-refresh"/></svg>Kiểm tra</button></span></div>
       </div>
     </div>
   </div>
 </div>
 
 <!-- What's new -->
-<div class="scrim" id="mWhatsNew">
-  <div class="modal" role="dialog" aria-label="What's new">
-    <div class="modal-h"><h3><svg class="i"><use href="#i-sparkles"/></svg>What's new</h3><button class="x" data-close title="Đóng (Esc)"><svg><use href="#i-x"/></svg></button></div>
-    <div class="modal-b wn" id="wnBody"></div>
-  </div>
-</div>
 
 <script src="app.js"></script>
 </body>

@@ -41,7 +41,7 @@ class TransferService : Service() {
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CH)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("MSync đang chuyển $n món")
+            .setContentTitle("M Sync đang chuyển $n món")
             .setContentText("$pct%")
             .setProgress(100, pct, false)
             .setOngoing(true)
