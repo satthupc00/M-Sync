@@ -104,6 +104,7 @@
         <div class="setrow"><label for="swLogin">Chạy cùng Windows<small>Mở sẵn ở khay để điện thoại luôn gửi được</small></label><input type="checkbox" class="sw" id="swLogin"></div>
         <div class="setrow"><label for="swTray">Đóng cửa sổ thì ẩn xuống khay<small>App vẫn chạy để nhận file</small></label><input type="checkbox" class="sw" id="swTray"></div>
         <div class="setrow"><label for="swClean2">Tự xóa món quá 24 giờ</label><input type="checkbox" class="sw" id="swClean2"></div>
+        <div class="setrow"><label for="swAsk">Hỏi nơi lưu mỗi lần lấy về<small>Tắt thì file tự lưu vào thư mục đã chọn lần trước</small></label><input type="checkbox" class="sw" id="swAsk"></div>
       </div>
       <div class="group">
         <h5>Thiết bị đã ghép</h5>
@@ -119,6 +120,19 @@
 </div>
 
 <!-- What's new -->
+
+<!-- Hỏi nơi lưu khi bấm Lấy về -->
+<div class="scrim" id="mSave">
+  <div class="modal" role="dialog" aria-label="Lưu vào đâu">
+    <div class="modal-h"><h3><svg class="i"><use href="#i-folder"/></svg>Lưu vào đâu?</h3><button class="x" data-close title="Hủy (Esc)"><svg><use href="#i-x"/></svg></button></div>
+    <div class="modal-b">
+      <div class="muted" id="saveWhat" style="font-size:12.5px"></div>
+      <div class="savebox"><svg class="i"><use href="#i-folder"/></svg><span class="savepath" id="saveDirTxt"></span><button class="btn" id="saveChange" title="Chọn thư mục khác">Đổi thư mục…</button></div>
+      <label class="chk"><input type="checkbox" id="saveNoAsk"> Không hỏi nữa, lần sau tự lưu vào thư mục này<small>Bật lại trong Cài đặt → "Hỏi nơi lưu mỗi lần lấy về"</small></label>
+      <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-close2>Hủy</button><button class="btn primary" id="saveGo">Lưu vào đây</button></div>
+    </div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

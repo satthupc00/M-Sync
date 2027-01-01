@@ -96,7 +96,9 @@
     </div>
     <div class="group">
       <h5>File nhận về</h5>
-      <div class="setrow"><span>Download/MSync<small>File lấy từ PC lưu ở đây</small></span><button class="btn" id="btnOpenDl"><svg><use href="#i-folder"/></svg>Mở</button></div>
+      <div class="setrow"><span><span id="setSaveName">Download/MSync</span><small>File lấy từ PC lưu ở đây</small></span><span style="display:flex;gap:6px"><button class="btn" id="btnOpenDl"><svg><use href="#i-folder"/></svg>Mở</button><button class="btn" id="btnSaveDir">Đổi</button></span></div>
+      <div class="setrow" id="rowSaveReset" hidden><span>Về lại mặc định<small>Lưu vào Download/MSync</small></span><button class="btn" id="btnSaveReset">Về mặc định</button></div>
+      <div class="setrow"><label for="swAsk" style="flex:1">Hỏi nơi lưu mỗi lần lấy về<small>Tắt thì file tự lưu vào thư mục đã chọn lần trước</small></label><input type="checkbox" class="sw" id="swAsk"></div>
     </div>
     <div class="group">
       <h5>Phiên bản</h5>
@@ -116,6 +118,17 @@
   </div>
 </div>
 
+
+<div class="scrim" id="sSave">
+  <div class="sheet" role="dialog" aria-label="Lưu vào đâu">
+    <div class="grab"></div>
+    <div class="sheet-h"><h3><svg><use href="#i-folder"/></svg>Lưu vào đâu?</h3><button class="x" data-close aria-label="Hủy"><svg><use href="#i-x"/></svg></button></div>
+    <div class="muted" id="saveWhat" style="font-size:13px;margin-bottom:8px"></div>
+    <div class="savebox"><svg><use href="#i-folder"/></svg><span class="savepath" id="saveName"></span><button class="btn" id="saveChange">Đổi</button></div>
+    <label class="chk"><input type="checkbox" id="saveNoAsk"><span>Không hỏi nữa, lần sau tự lưu vào đây<small>Bật lại trong Cài đặt → "Hỏi nơi lưu mỗi lần lấy về"</small></span></label>
+    <button class="big" id="saveGo"><svg><use href="#i-down"/></svg>Lưu vào đây</button>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

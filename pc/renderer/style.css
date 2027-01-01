@@ -60,6 +60,15 @@ svg.i{width:17px;height:17px;flex:0 0 auto}
 .btn.primary:hover:not(:disabled)::after{transform:translateX(120%);transition:transform .6s ease}
 .btn.clr.armed{background:var(--selected-bg);border-color:var(--red);color:#FF7E80}
 .btn.clr.armed .t{display:inline!important}
+.savebox{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 10px 10px 12px}
+.savebox .i{color:var(--warn)}
+.savepath{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left;user-select:text}
+.chk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer}
+.chk small{flex-basis:100%;padding-left:24px;color:var(--muted);font-size:11.5px}
+.chk input[type=checkbox]{appearance:none;width:16px;height:16px;margin:0;border:1.5px solid #5A5F69;border-radius:4px;background:var(--panel);display:inline-grid;place-content:center;cursor:pointer}
+.chk input[type=checkbox]::after{content:'';width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg) scale(0);transition:transform var(--t-med) var(--ease-spring)}
+.chk input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
+.chk input[type=checkbox]:checked::after{transform:translateY(-1px) rotate(-45deg) scale(1)}
 .btn.block{width:100%;justify-content:center}
 
 /* ---------- body ---------- */

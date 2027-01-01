@@ -44,6 +44,15 @@ class MainActivity : ComponentActivity() {
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) engine.enqueueFolder(uri)
     }
+    // chọn thư mục lưu file nhận về (giữ quyền ghi lâu dài)
+    private val pickSaveDir = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                engine.setSaveTree(uri)
+            } catch (_: Exception) { engine.toast("Không dùng được thư mục này, chọn thư mục khác nhé") }
+        } else send("save", engine.saveJson())
+    }
     private val scanQr = registerForActivityResult(ScanContract()) { r ->
         r.contents?.let { engine.pairFromQr(it) }
     }
@@ -158,6 +167,7 @@ class MainActivity : ComponentActivity() {
                 send("conn", engine.connJson())
                 engine.lastBox?.let { send("box", it) }
                 send("local", engine.localJson())
+                send("save", engine.saveJson())
                 send("update", updater.state)
                 val ps = pendingShare.toList(); pendingShare.clear()
                 ps.forEach { handleShare(it) }
@@ -169,6 +179,9 @@ class MainActivity : ComponentActivity() {
             val arr = try { org.json.JSONArray(pathsJson) } catch (_: Exception) { null }
             engine.takeFolder(id, arr?.let { a -> (0 until a.length()).map { a.getString(it) } })
         }
+        @JavascriptInterface fun chooseSaveDir() { runOnUiThread { try { pickSaveDir.launch(null) } catch (_: ActivityNotFoundException) {} } }
+        @JavascriptInterface fun resetSaveDir() = engine.setSaveTree(null)
+        @JavascriptInterface fun setAskSave(v: Boolean) = engine.setAskSave(v)
         @JavascriptInterface fun scanQr() {
             runOnUiThread {
                 scanQr.launch(ScanOptions().setPrompt("Hướng camera vào mã QR trên app M Sync của PC").setBeepEnabled(false).setOrientationLocked(false).setDesiredBarcodeFormats(ScanOptions.QR_CODE))

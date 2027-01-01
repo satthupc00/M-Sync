@@ -8,6 +8,7 @@ let box = { toPhone: [], toPC: [], used: 0, limit: 1024 ** 3 };
 let local = { uploads: [], downloads: {} };
 let upd = { state: 'idle' };
 let version = '';
+let save = { name: 'Download/MSync', ask: true, custom: false };
 let manualCheck = false;
 
 function fmtSize(b) {
@@ -221,13 +222,14 @@ $('#brList').addEventListener('click', (e) => {
   const d = e.target.closest('[data-dir]');
   if (d && br) { br.prefix += d.dataset.dir + '/'; $('#brList').innerHTML = ''; renderBrowser(); return; }
   const f = e.target.closest('[data-file]');
-  if (f && br) { local.downloads[br.id] = -1; N.takeFolder(br.id, JSON.stringify([f.dataset.file])); render(); }
+  if (f && br) { const id = br.id, p = f.dataset.file; askWhere(`"${p.split('/').pop()}"`, () => { local.downloads[id] = -1; N.takeFolder(id, JSON.stringify([p])); render(); }); }
 });
 $('#brTakeAll').onclick = () => {
   const it = brItem(); if (!it) return;
-  local.downloads[it.id] = -1;
-  N.takeFolder(it.id, JSON.stringify(filesUnder(it, br.prefix).map(f => f.path)));
-  render();
+  const paths = filesUnder(it, br.prefix).map(f => f.path);
+  askWhere(`${paths.length} file trong "${br.prefix ? br.prefix.slice(0, -1).split('/').pop() : it.name}"`, () => {
+    local.downloads[it.id] = -1; N.takeFolder(it.id, JSON.stringify(paths)); render();
+  });
 };
 $('#brCancel').onclick = () => { if (br) N.cancelDownload(br.id); };
 
@@ -247,8 +249,8 @@ $('#listGet').addEventListener('click', (e) => {
   if (b.dataset.act === 'open') { openBrowser(id, 'get'); return; }
   if (b.dataset.act === 'take') {
     const it = box.toPhone.find(i => i.id === id);
-    if (it && it.kind !== 'text') { local.downloads[id] = -1; render(); }  // file hoặc thư mục
-    N.take(id);
+    if (!it || it.kind === 'text') { N.take(id); return; }
+    askWhere(it.kind === 'folder' ? `Thư mục "${it.name}"` : `"${it.name}"`, () => { local.downloads[id] = -1; render(); N.take(id); });
   } else if (b.dataset.act === 'canceldl') N.cancelDownload(id);
 });
 $('#listPut').addEventListener('click', (e) => {
@@ -258,7 +260,38 @@ $('#listPut').addEventListener('click', (e) => {
   if (b.dataset.act === 'cancelup') N.cancelUpload(id);
   else if (b.dataset.act === 'remove') N.removeRemote(id);
 });
-$('#btnTakeAll').onclick = () => N.takeAll();
+$('#btnTakeAll').onclick = () => {
+  const n = box.toPhone.filter(i => i.kind !== 'text' && local.downloads[i.id] == null).length;
+  if (!n) { N.takeAll(); return; }
+  askWhere(`${n} file / thư mục`, () => N.takeAll());
+};
+
+// ---------- hỏi nơi lưu khi bấm Lấy về ----------
+let saveThen = null;
+function askWhere(what, then) {
+  if (!save.ask) { then(); return; }
+  saveThen = then;
+  $('#saveWhat').textContent = `Lưu ${what} vào:`;
+  $('#saveName').textContent = '\u200E' + save.name + '\u200E';
+  $('#saveNoAsk').checked = false;
+  openSheet($('#sSave'));
+}
+$('#saveChange').onclick = () => N.chooseSaveDir();
+$('#saveGo').onclick = () => {
+  if ($('#saveNoAsk').checked) { N.setAskSave(false); toast('Lần sau sẽ tự lưu vào ' + save.name); }
+  closeSheet($('#sSave'));
+  const t = saveThen; saveThen = null; t && t();
+};
+function renderSave() {
+  $('#saveName').textContent = '\u200E' + save.name + '\u200E';
+  $('#setSaveName').textContent = save.name;
+  $('#swAsk').checked = save.ask;
+  $('#rowSaveReset').hidden = !save.custom;
+  $('#btnOpenDl').hidden = save.custom;
+}
+$('#btnSaveDir').onclick = () => N.chooseSaveDir();
+$('#btnSaveReset').onclick = () => N.resetSaveDir();
+$('#swAsk').onchange = (e) => N.setAskSave(e.target.checked);
 // Xóa tất cả: bấm lần 1 hỏi lại, bấm lần 2 (trong 3 giây) mới xóa
 function disarm(b) { if (!b.classList.contains('armed')) return; b.classList.remove('armed'); b.querySelector('.t').textContent = 'Xóa tất cả'; clearTimeout(b._t); }
 document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => {
@@ -368,6 +401,7 @@ window.onNative = (type, d) => {
     case 'paired': $('#pairErr').textContent = ''; $('#manualBox').hidden = true; $('#btnManual').hidden = false; toast('Đã ghép với ' + d.name); N.vibrate && N.vibrate(); break;
     case 'pairError': $('#pairErr').textContent = d.msg; break;
     case 'tab': setTab(d.tab); break;
+    case 'save': save = d; renderSave(); break;
     case 'clip':
       if (d.kind === 'file') { setTab('put'); toast('Đang gửi file đã copy'); }
       else { $('#inText').value = d.text || ''; openSheet($('#sText')); if (!d.text) setTimeout(() => $('#inText').focus(), 250); }
@@ -418,6 +452,9 @@ function makeMock() {
         send('local', { uploads: [], downloads: {} }); send('box', mbox); send('toast', { msg: `Đã lưu ${paths.length} file vào Download/MSync/${it.name}`, label: 'Mở', uri: 'downloads' });
       }, 700);
     },
+    chooseSaveDir() { send('save', { name: 'Pictures/Da Lat', ask: true, custom: true }); },
+    resetSaveDir() { send('save', { name: 'Download/MSync', ask: true, custom: false }); },
+    setAskSave(v) { send('save', { name: 'Download/MSync', ask: v, custom: false }); },
     pickFolder() { toast('(giả lập) mở chọn thư mục'); },
     takeAll() { mbox.toPhone.map(i => i.id).forEach(id => this.take(id)); },
     clearAll(dir) { if (dir === 'toPhone') mbox = { ...mbox, toPhone: [] }; else { mbox = { ...mbox, toPC: [] }; send('local', { uploads: [], downloads: {} }); } send('box', mbox); send('toast', { msg: 'Đã xóa khỏi hộp' }); },

@@ -641,20 +641,69 @@ class Engine(private val ctx: Context) {
     fun cancelDownload(id: String) { if (downloads.containsKey(id)) downloadCancel[id] = true }
 
     // tải 1 file từ PC vào Download/... ; trả về Uri file đã lưu
-    private fun saveOne(id: String, query: String, name: String, relDir: String, onGot: (Long, Long) -> Unit): Uri {
+    // ---------- nơi lưu file nhận về ----------
+    // mặc định Download/MSync (MediaStore); hoặc 1 thư mục người dùng chọn (cây thư mục SAF)
+    val askSave: Boolean get() = prefs.getBoolean("askSave", true)
+    fun setAskSave(v: Boolean) { prefs.edit().putBoolean("askSave", v).apply(); emit("save", saveJson()) }
+
+    private fun saveTree(): Uri? {
+        val s = prefs.getString("saveTree", null) ?: return null
+        val u = Uri.parse(s)
+        // còn quyền ghi không? (người dùng có thể đã thu hồi)
+        val ok = ctx.contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission }
+        if (!ok) { prefs.edit().remove("saveTree").remove("saveName").apply(); return null }
+        return u
+    }
+    fun saveName(): String = if (saveTree() != null) prefs.getString("saveName", "Thư mục đã chọn") ?: "Thư mục đã chọn" else "Download/MSync"
+    fun saveJson(): JSONObject = JSONObject().put("name", saveName()).put("ask", askSave).put("custom", saveTree() != null)
+
+    fun setSaveTree(tree: Uri?) {
+        if (tree == null) prefs.edit().remove("saveTree").remove("saveName").apply()
+        else {
+            // tên dễ đọc: "primary:Pictures/Da Lat" -> "Pictures/Da Lat"
+            val docId = try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { "" }
+            var nm = docId.substringAfter(':', docId).ifEmpty { "Bộ nhớ trong" }
+            if (!docId.startsWith("primary:")) nm = (docId.substringBefore(':') + "/" + nm).trimEnd('/')
+            prefs.edit().putString("saveTree", tree.toString()).putString("saveName", nm).apply()
+        }
+        emit("save", saveJson())
+    }
+
+    private fun treeRoot(tree: Uri): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+
+    // tìm thư mục con tên `name` trong `parent`, không có thì tạo
+    private fun childDir(tree: Uri, parent: Uri, name: String): Uri {
+        val cr = ctx.contentResolver
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent))
+        cr.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { c ->
+            while (c.moveToNext()) if (c.getString(1) == name && c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR)
+                return DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+        }
+        return DocumentsContract.createDocument(cr, parent, DocumentsContract.Document.MIME_TYPE_DIR, name) ?: throw Exception("Không tạo được thư mục $name")
+    }
+
+    private fun displayName(u: Uri): String = try {
+        ctx.contentResolver.query(u, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    } catch (_: Exception) { null } ?: ""
+
+    /** dir: String = đường dẫn trong MediaStore (vd "Download/MSync"); Uri = thư mục trong cây đã chọn */
+    private fun saveOne(id: String, query: String, name: String, dir: Any, onGot: (Long, Long) -> Unit): Uri {
         val cr = ctx.contentResolver
         val c = open("GET", "/api/file/$id$query", 60000)
         val code = c.responseCode
         if (code != 200) { c.disconnect(); throw Exception(if (code == 404 || code == 410) "File không còn trong hộp" else "PC báo lỗi $code") }
         val realName = c.getHeaderField("X-Name")?.let { try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { null } } ?: name
         val total = c.contentLengthLong
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, realName)
-            put(MediaStore.Downloads.MIME_TYPE, Mime.of(realName))
-            put(MediaStore.Downloads.RELATIVE_PATH, relDir)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val dest = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: run { c.disconnect(); throw Exception("Không tạo được file trong Download") }
+        val inTree = dir is Uri
+        val dest: Uri = try {
+            if (dir is Uri) DocumentsContract.createDocument(cr, dir, Mime.of(realName), realName) ?: throw Exception("Không tạo được file $realName")
+            else cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, realName)
+                put(MediaStore.Downloads.MIME_TYPE, Mime.of(realName))
+                put(MediaStore.Downloads.RELATIVE_PATH, dir as String)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }) ?: throw Exception("Không tạo được file trong Download")
+        } catch (e: Exception) { c.disconnect(); throw e }
         try {
             c.inputStream.use { inp ->
                 (cr.openOutputStream(dest) ?: throw Exception("Không ghi được file")).use { out ->
@@ -671,11 +720,11 @@ class Engine(private val ctx: Context) {
                 }
             }
             c.disconnect()
-            cr.update(dest, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            if (!inTree) cr.update(dest, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             return dest
         } catch (e: Exception) {
             try { c.disconnect() } catch (_: Exception) {}
-            try { cr.delete(dest, null, null) } catch (_: Exception) {}
+            try { if (inTree) DocumentsContract.deleteDocument(cr, dest) else cr.delete(dest, null, null) } catch (_: Exception) {}
             throw e
         }
     }
@@ -684,12 +733,14 @@ class Engine(private val ctx: Context) {
         try {
             if (downloadCancel[id] == true) throw InterruptedException()
             downloads[id] = 0f; emitLocal()
-            val dest = saveOne(id, "", name, "Download/MSync") { got, total ->
+            val tree = saveTree()
+            val where = saveName()
+            val dest = saveOne(id, "", name, if (tree != null) treeRoot(tree) else "Download/MSync") { got, total ->
                 val t = if (total > 0) total else size
                 downloads[id] = if (t > 0) got.toFloat() / t else 0f
             }
             try { request("POST", "/api/ack/$id", null) } catch (_: Exception) {}
-            emit("toast", JSONObject().put("msg", "Đã lưu vào Download/MSync · đã xóa khỏi hộp").put("label", "Mở").put("uri", dest.toString()))
+            emit("toast", JSONObject().put("msg", "Đã lưu vào $where · đã xóa khỏi hộp").put("label", "Mở").put("uri", dest.toString()))
         } catch (e: InterruptedException) {
             toast("Đã hủy tải $name")
         } catch (e: Exception) {
@@ -716,7 +767,23 @@ class Engine(private val ctx: Context) {
 
     private fun runFolderDownload(id: String, folderName: String, files: List<Pair<String, Long>>) {
         var saved = 0
-        val base = folderBase.getOrPut(id) { uniqueFolder(folderName) }
+        val tree = saveTree()
+        // thư mục gốc đã tạo cho lần lấy này (lấy từng phần thì vẫn vào đúng thư mục cũ)
+        val base = try {
+            folderBase.getOrPut(id) {
+                if (tree != null) {
+                    val clean = folderName.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "Thư mục" }
+                    "tree:" + (DocumentsContract.createDocument(ctx.contentResolver, treeRoot(tree), DocumentsContract.Document.MIME_TYPE_DIR, clean)
+                        ?: throw Exception("Không tạo được thư mục"))
+                } else uniqueFolder(folderName)
+            }
+        } catch (e: Exception) {
+            toast("Không tạo được thư mục để lưu: ${e.message ?: ""}")
+            downloads.remove(id); emitLocal(); TransferService.update(ctx, this); return
+        }
+        val baseTree: Uri? = if (base.startsWith("tree:") && tree != null) Uri.parse(base.removePrefix("tree:")) else null
+        val dirCache = HashMap<String, Uri>()
+        val where = if (baseTree != null) saveName() + "/" + displayName(baseTree) else "Download/MSync/$base"
         try {
             val total = files.sumOf { it.second }.coerceAtLeast(1)
             var done = 0L
@@ -724,14 +791,22 @@ class Engine(private val ctx: Context) {
             for ((path, size) in files) {
                 if (downloadCancel[id] == true) throw InterruptedException()
                 val sub = path.substringBeforeLast('/', "")
-                val relDir = "Download/MSync/$base" + (if (sub.isEmpty()) "" else "/$sub")
-                saveOne(id, "?path=" + enc(path), path.substringAfterLast('/'), relDir) { got, _ ->
+                val dir: Any = if (baseTree != null && tree != null) {
+                    // tạo lần lượt các thư mục con trong cây đã chọn
+                    var d = baseTree; var acc = ""
+                    for (seg in sub.split('/').filter { it.isNotEmpty() }) {
+                        acc += "/$seg"
+                        d = dirCache.getOrPut(acc) { childDir(tree, d, seg) }
+                    }
+                    d
+                } else "Download/MSync/" + base.removePrefix("tree:") + (if (sub.isEmpty()) "" else "/$sub")
+                saveOne(id, "?path=" + enc(path), path.substringAfterLast('/'), dir) { got, _ ->
                     downloads[id] = (done + got).toFloat() / total
                 }
                 try { request("POST", "/api/ack/$id?path=" + enc(path), null) } catch (_: Exception) {}
                 done += size; saved++
             }
-            emit("toast", JSONObject().put("msg", "Đã lưu $saved file vào Download/MSync/$base").put("label", "Mở").put("uri", "downloads"))
+            emit("toast", JSONObject().put("msg", "Đã lưu $saved file vào $where").put("label", "Mở").put("uri", if (baseTree != null) baseTree.toString() else "downloads"))
         } catch (e: InterruptedException) {
             toast(if (saved > 0) "Đã dừng, đã lưu $saved file" else "Đã hủy tải $folderName")
         } catch (e: Exception) {

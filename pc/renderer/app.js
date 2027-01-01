@@ -167,6 +167,8 @@ $('#recvList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('.item').dataset.id;
   if (b.dataset.act === 'remove') return api.remove(id);
+  const it = state.toPC.find(i => i.id === id);
+  if (it && it.kind !== 'text' && !(await askWhere(it.kind === 'folder' ? `Thư mục "${it.name}"` : `"${it.name}"`))) return;
   b.disabled = true;
   const r = await api.take(id);
   if (r && r.kind === 'text') toast('Đã sao chép · đã xóa khỏi hộp');
@@ -189,6 +191,8 @@ document.querySelectorAll('[data-clear]').forEach(b => b.onclick = async () => {
 });
 
 $('#btnTakeAll').onclick = async () => {
+  const nFiles = state.toPC.filter(i => i.status === 'ready' && i.kind !== 'text').length;
+  if (nFiles && !(await askWhere(`${nFiles} file / thư mục`))) return;
   const r = await api.takeAll();
   const parts = [];
   if (r.files) parts.push(`${r.files} file`);
@@ -245,7 +249,7 @@ window.addEventListener('keydown', (e) => {
 // ---------- modal ----------
 const isOpen = (m) => m.classList.contains('open');
 function openModal(m) { m.classList.add('open'); const f = m.querySelector('button,input'); f && f.focus({ preventScroll: true }); }
-function closeModal(m) { if (!isOpen(m)) return; m.classList.remove('open'); if (m.id === 'mPair') api.pairStop(); }
+function closeModal(m) { if (!isOpen(m)) return; if (m.id === 'mSave') return finishSave(false); m.classList.remove('open'); if (m.id === 'mPair') api.pairStop(); }
 document.querySelectorAll('.scrim').forEach(m => {
   m.addEventListener('mousedown', (e) => { if (e.target === m) closeModal(m); });
   m.querySelector('[data-close]').onclick = () => closeModal(m);
@@ -284,7 +288,7 @@ $('#setDevs').addEventListener('click', (e) => {
 
 async function openSettings() {
   const s = await api.getSettings();
-  $('#swLogin').checked = s.openAtLogin; $('#swTray').checked = s.closeToTray; $('#swClean2').checked = s.autoClean;
+  $('#swLogin').checked = s.openAtLogin; $('#swTray').checked = s.closeToTray; $('#swClean2').checked = s.autoClean; $('#swAsk').checked = s.askSave;
   $('#verTxt').textContent = 'v' + info.version;
   renderSetDevs();
   openModal($('#mSettings'));
@@ -292,6 +296,34 @@ async function openSettings() {
 $('#btnSettings').onclick = openSettings;
 $('#swLogin').onchange = (e) => api.setSetting('openAtLogin', e.target.checked);
 $('#swTray').onchange = (e) => api.setSetting('closeToTray', e.target.checked);
+$('#swAsk').onchange = (e) => api.setSetting('askSave', e.target.checked);
+
+// ---------- hỏi nơi lưu khi bấm Lấy về ----------
+// trả về true = lưu, false = hủy. Không hỏi nếu người dùng đã chọn "Không hỏi nữa".
+let saveResolve = null;
+async function askWhere(what) {
+  const s = await api.getSettings();
+  if (!s.askSave) return true;
+  $('#saveWhat').textContent = `Lưu ${what} vào:`;
+  $('#saveDirTxt').textContent = '\u200E' + s.saveDir + '\u200E'; $('#saveDirTxt').title = s.saveDir;
+  $('#saveNoAsk').checked = false;
+  openModal($('#mSave'));
+  $('#saveGo').focus();
+  return new Promise(res => { saveResolve = res; });
+}
+function finishSave(ok) {
+  if (!saveResolve) return;
+  const r = saveResolve; saveResolve = null;
+  if (ok && $('#saveNoAsk').checked) { api.setSetting('askSave', false); toast('Lần sau sẽ tự lưu vào thư mục này'); }
+  $('#mSave').classList.remove('open');
+  r(ok);
+}
+$('#saveGo').onclick = () => finishSave(true);
+$('#mSave [data-close2]').onclick = () => finishSave(false);
+$('#saveChange').onclick = async () => {
+  const d = await api.pickSaveDir();
+  $('#saveDirTxt').textContent = '\u200E' + d + '\u200E'; $('#saveDirTxt').title = d;
+};
 function syncClean(v) { $('#swClean').checked = v; $('#swClean2').checked = v; api.setSetting('autoClean', v); }
 $('#swClean').onchange = (e) => syncClean(e.target.checked);
 $('#swClean2').onchange = (e) => syncClean(e.target.checked);

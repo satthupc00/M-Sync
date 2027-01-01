@@ -25,6 +25,7 @@ settings = Object.assign({
   pcId: crypto.randomBytes(6).toString('hex'),
   saveDir: path.join(app.getPath('downloads'), 'MSync'),
   autoClean: true,
+  askSave: true,   // hỏi nơi lưu mỗi lần bấm Lấy về
   closeToTray: true,
   openAtLogin: true,
   devices: [],
@@ -251,9 +252,9 @@ ipcMain.handle('pick-save-dir', async () => {
   return settings.saveDir;
 });
 
-ipcMain.handle('get-settings', () => ({ autoClean: settings.autoClean, closeToTray: settings.closeToTray, openAtLogin: settings.openAtLogin, saveDir: settings.saveDir }));
+ipcMain.handle('get-settings', () => ({ askSave: settings.askSave, autoClean: settings.autoClean, closeToTray: settings.closeToTray, openAtLogin: settings.openAtLogin, saveDir: settings.saveDir }));
 ipcMain.handle('set-setting', (_e, key, val) => {
-  if (!['autoClean', 'closeToTray', 'openAtLogin'].includes(key)) return;
+  if (!['autoClean', 'closeToTray', 'openAtLogin', 'askSave'].includes(key)) return;
   settings[key] = !!val; saveSettings();
   if (key === 'openAtLogin') applyLoginItem();
   if (key === 'autoClean' && val) box.cleanup(DAY);
