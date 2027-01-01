@@ -793,7 +793,7 @@ class Engine(private val ctx: Context) {
                 val sub = path.substringBeforeLast('/', "")
                 val dir: Any = if (baseTree != null && tree != null) {
                     // tạo lần lượt các thư mục con trong cây đã chọn
-                    var d = baseTree; var acc = ""
+                    var d: Uri = baseTree; var acc = ""
                     for (seg in sub.split('/').filter { it.isNotEmpty() }) {
                         acc += "/$seg"
                         d = dirCache.getOrPut(acc) { childDir(tree, d, seg) }
