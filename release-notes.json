@@ -1,11 +1,9 @@
 {
-  "version": "1.0.7",
-  "date": "2027-01-01",
-  "new": [
-    "Bấm Lấy về sẽ hỏi lưu vào đâu, có nút Đổi thư mục; lần sau tự nhớ thư mục đã chọn",
-    "Có ô \"Không hỏi nữa\" để các lần sau tự lưu thẳng vào thư mục đó; bật lại trong Cài đặt",
-    "Điện thoại lưu được vào bất kỳ thư mục nào bạn chọn (không chỉ Download/MSync), thư mục con vẫn giữ nguyên"
+  "version": "1.0.8",
+  "date": "2027-01-02",
+  "new": [],
+  "improved": [
+    "Tự tạo lại shortcut trong Start Menu nếu bị mất, để gõ tên app là tìm ra"
   ],
-  "improved": [],
   "fixed": []
 }
